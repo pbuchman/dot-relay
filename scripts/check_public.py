@@ -41,7 +41,8 @@ if git("rev-list", "--all"):
                 == f"Merge {parents[1]} into {parents[0]}"):
             synthetic = head.encode()
     fields = git("log", "--all", "-z", "--format=%H%x00%an <%ae> %cn <%ce> %B").split(b"\0")
-    assert fields.pop() == b""
+    if fields.pop() != b"":
+        raise SystemExit("Cannot read Git history")
     for oid, record in zip(fields[::2], fields[1::2], strict=True):
         if oid != synthetic:
             check("commit metadata", record.replace(b"GitHub <noreply" b"@github.com>", b"GitHub"))

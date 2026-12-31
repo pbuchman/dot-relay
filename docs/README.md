@@ -1,5 +1,17 @@
-# Development map
+# Dot Relay project map
 
-The [project overview](../README.md) contains the local test instructions.
-The first installation rehearsal exercises the service boundary and the timers
-with no connected source or mail account. No production configuration belongs here.
+Start with the [local demo](../README.md#try-the-panel-locally) to see a source
+check, a detected change and its mail status. See [AGENTS.md](../AGENTS.md) for
+contributor workflow and verification.
+
+| What you are changing | Where to read and update |
+| --- | --- |
+| Feed source, attribution, normalization or freshness | [Modules](modules.md) and [testing](testing.md) |
+| Cadence, time windows, revisions, persistence or delivery | [Architecture](architecture.md) and [testing](testing.md) |
+| OAuth, mail settings, verification and the Dot instruction | [Mail](mail.md) and [the Polish instruction](../prompts/django.md) |
+| Panel layout, controls, messages or demo | [Design](design.md), [testing](testing.md) and affected [README images](../README.md#panel) |
+| Release, rollback, private runtime or health reporting | [Deployment](deployment.md), [monitoring](monitoring.md) and [testing](testing.md#installation-evidence) |
+
+These guides describe repository behavior. Verify the selected release and
+host state separately. The source, scheduler, Gmail and Dot are separate stages.
+A working local panel or successful CI run verifies only the tested stages.
