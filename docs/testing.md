@@ -17,6 +17,7 @@ python3.12 -m venv .venv
 | Scheduler | Normal cadence, crossing midnight and repeated or skipped Warsaw hours, manual check and upstream backoff |
 | Signals | Baseline suppression, deduplication, text edit, pause, recovery after interrupted work and uncertain submission |
 | Delivery | Fake Gmail responses with accepted, rejected, safe retry and unknown outcomes |
+| Owner access | Private socket health, Serve forwarding with port, absent or duplicate headers, wrong owner, Funnel and direct TCP rejection |
 | Demo | Production views on loopback, fictional snapshot, unchanged state after a rejected write and no provider calls |
 | Deployment and monitoring | Exact release health, timers, rollback and health export |
 
