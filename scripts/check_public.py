@@ -1,4 +1,5 @@
 """Check the index, reachable Git objects and local Markdown links before sharing."""
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -28,7 +29,18 @@ for row in git("ls-files", "-s").decode().splitlines():
     inspect(info.split()[1], path)
 
 if git("rev-list", "--all"):
-    check("commit metadata", git("log", "--all", "--format=%an <%ae> %cn <%ce> %B").replace(
+    # GitHub assigns its synthetic, unmerged PR test commit an account email.
+    # This object is never published on a branch. Check both parents and all
+    # branch commits. Keep checking the entire merged file tree below.
+    history = ["--all"]
+    if os.getenv("GITHUB_EVENT_NAME") == "pull_request":
+        head = git("rev-parse", "HEAD").decode().strip()
+        parents = git("show", "-s", "--format=%P", head).decode().split()
+        if (head == os.getenv("GITHUB_SHA") and len(parents) == 2
+                and git("show", "-s", "--format=%s", head).decode().strip()
+                == f"Merge {parents[1]} into {parents[0]}"):
+            history = ["--branches", "--remotes", "--tags", *parents]
+    check("commit metadata", git("log", *history, "--format=%an <%ae> %cn <%ce> %B").replace(
         b"GitHub <noreply" b"@github.com>", b"GitHub"))
     for row in git("rev-list", "--objects", "--all").decode().splitlines():
         oid, _, path = row.partition(" ")
