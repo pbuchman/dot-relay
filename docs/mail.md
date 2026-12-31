@@ -1,0 +1,90 @@
+# Gmail delivery to Dot
+
+The poller can run with no Google configuration. Only one owner-approved
+sender and one saved Dot recipient are supported. Connecting Google, saving
+settings and disconnecting send no mail. The test button sends a real message.
+
+## Prepare the private installation
+
+1. Restrict the UI to the owner, including the callback. Use HTTPS at a fixed
+   origin. Suppress query strings, cookies, redirect locations, headers and
+   bodies in proxy, application and tracing logs. Keep access logging disabled
+   in Uvicorn. Never copy a callback URL into a ticket or console.
+2. Use a dedicated approved [Google Web application client](https://developers.google.com/identity/protocols/oauth2/web-server)
+   with the Gmail API enabled. Register the exact origin followed by
+   `/auth/callback` as a redirect. Install its freshly downloaded JSON as
+   `~/.config/dot-relay/google-oauth.json`. The top-level `web` object must
+   contain `client_id`, `client_secret` and the matching `redirect_uris`.
+   No installed-app or service-account credentials are accepted.
+3. In the protected `runtime.env`, set `DOT_RELAY_ORIGIN` to the HTTPS origin
+   without a path and `DOT_RELAY_SENDER` to the primary verified Google address.
+   Optionally set `DOT_RELAY_RECIPIENT` to prefill the initial recipient.
+   The saved recipient takes precedence once state exists. Use the private
+   address associated with the intended Dot account. The application cannot
+   establish who owns an address.
+4. Use the deployment user as owner, mode 0700 on the directory and 0600 on
+   each regular, single-linked file. Use no symlinks. The application writes
+   `mail-state.json` in this directory using atomic replacement. It stores
+   pending authorization, the Google account binding, refresh grant and
+   recipient settings. Restrict it as a credential. The grant stays outside
+   Git, release packages, monitoring exports and host configuration snapshots.
+   No file is automatically enrolled in any cloud backup.
+
+## Connect and verify
+
+- Start the connection in Settings and complete it in the same browser within
+  ten minutes. Each new attempt supersedes the previous one. The flow requests
+  offline access with `openid`, `email` and
+  [`gmail.send`](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/send).
+  Stop if a broader scope appears. The server checks one-time state, PKCE,
+  the signed ID token, audience, issuer, nonce, verified email and
+  [Google account ID](https://developers.google.com/identity/openid-connect/openid-connect).
+- Review the recipient in Settings. Use a single plain address ending in
+  `@dotmail.com`. Save with delivery disabled. In the intended Django
+  conversation, configure the [notification instructions](../prompts/django.md)
+  and the trusted sender using the approved Dot controls. Never grant the
+  relay inbox access.
+- When authorized, send **one** test. Only Gmail acceptance with a message ID
+  records a successful test. Independently confirm the same test ID in the
+  Django conversation before enabling alerts. If the result is uncertain,
+  check Sent and Django before considering another test.
+- Reconnecting or changing the recipient requires another test. Every save,
+  successful connection or disconnect changes the delivery version. Old queued
+  messages cannot move to another recipient. Each submission rechecks the
+  current version and verifies the refreshed token's Google identity with
+  UserInfo. The panel reports local grant state between attempts.
+- The server checks the settings version under the same lock as mutations
+  and submissions. Reload Settings if an old form was rejected. A test ID
+  is consumed before contacting Google, even if the request times out or
+  the worker stops. Submitting the same form again cannot send a second
+  message. The latest test ID and outcome stay visible until the recipient
+  changes or the account is disconnected or reconnected. Only the protected
+  state contains the matching Gmail message ID (`last_test_gmail_id`).
+- Used test IDs stay pinned for the current version. A settings change
+  retains the last 50 IDs and invalidates every old form. After 500 stored
+  IDs, save settings to rotate the version before attempting a new test.
+  Check the queue first because changing the version skips pending alerts.
+
+## Troubleshooting and revocation
+
+| Result | Operator action |
+| --- | --- |
+| `accepted` | Gmail returned a message ID. Check Django independently for end-to-end receipt. |
+| `retry` | A transient failure preceded submission. The worker may retry within its limit. |
+| `rejected` | Inspect settings, Google grant, quotas and API availability. No automatic replay. |
+| `unknown` | The request may have been accepted. Check Sent and Django before any manual action. |
+| `reauthorize` | Check the configured account and client. Reconnect the same account and repeat the test. |
+
+For an external Google app in Testing, the Gmail scope generally gives the
+[refresh grant a seven-day lifetime](https://developers.google.com/identity/protocols/oauth2#expiration).
+Do not rely on that configuration for unattended operation.
+
+To pause, disable delivery. To remove local access, disconnect in Settings.
+This drops the local refresh token and pending authorization, retains the
+pinned Google account ID and recipient, and disables alerting. Provider-side
+revocation is a separate owner action in
+[Google Account connections](https://myaccount.google.com/connections).
+For rotation, disable delivery, disconnect and have the owner rotate the
+dedicated client through Google. Atomically replace its protected client
+file, reconnect and verify a new test. A different Google account requires
+a separate owner-approved reconfiguration. Never edit a stored grant by hand.
