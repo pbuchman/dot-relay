@@ -32,16 +32,19 @@ if git("rev-list", "--all"):
     # GitHub assigns its synthetic, unmerged PR test commit an account email.
     # This object is never published on a branch. Check both parents and all
     # branch commits. Keep checking the entire merged file tree below.
-    history = ["--all"]
+    synthetic = None
     if os.getenv("GITHUB_EVENT_NAME") == "pull_request":
         head = git("rev-parse", "HEAD").decode().strip()
         parents = git("show", "-s", "--format=%P", head).decode().split()
         if (head == os.getenv("GITHUB_SHA") and len(parents) == 2
                 and git("show", "-s", "--format=%s", head).decode().strip()
                 == f"Merge {parents[1]} into {parents[0]}"):
-            history = ["--branches", "--remotes", "--tags", *parents]
-    check("commit metadata", git("log", *history, "--format=%an <%ae> %cn <%ce> %B").replace(
-        b"GitHub <noreply" b"@github.com>", b"GitHub"))
+            synthetic = head.encode()
+    fields = git("log", "--all", "-z", "--format=%H%x00%an <%ae> %cn <%ce> %B").split(b"\0")
+    assert fields.pop() == b""
+    for oid, record in zip(fields[::2], fields[1::2], strict=True):
+        if oid != synthetic:
+            check("commit metadata", record.replace(b"GitHub <noreply" b"@github.com>", b"GitHub"))
     for row in git("rev-list", "--objects", "--all").decode().splitlines():
         oid, _, path = row.partition(" ")
         if path and oid not in seen and git("cat-file", "-t", oid).strip() == b"blob":
