@@ -1,0 +1,32 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python scripts/check_public.py
+      - run: python -m pip install --require-hashes -r requirements.lock
+      - run: python -m pip install pytest
+      - run: python -m pytest -q
+      - name: Smoke test the packaged application
+        if: hashFiles('scripts/deploy.py') != ''
+        run: |
+          python scripts/deploy.py --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --pack-only "$RUNNER_TEMP/relay.tar"
+          mkdir "$RUNNER_TEMP/relay"
+          tar xf "$RUNNER_TEMP/relay.tar" -C "$RUNNER_TEMP/relay"
+          cd "$RUNNER_TEMP/relay"
+          python -m app.database init
+          python -c "from app.main import app"
