@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% set page = 'dashboard' %}
+{% from "ui.html" import icon, explanation, token, history, module_state, check_now, badge %}
+{% block title %}Przegląd{% endblock %}
+{% block content %}
+  <div class="heading">
+    <div>
+      <h1>Monitorowanie</h1>
+      <p class="hint">Ostatni cykl harmonogramu · {{ status.last_tick_at|czas if status.last_tick_at else 'Oczekiwanie na start' }}</p>
+    </div>
+    <a class="outlined" href="/">{{ icon('refresh') }}Odśwież</a>
+  </div>
+  {% if status.last_tick_at and now - status.last_tick_at > 180 %}
+    <p class="banner error" role="alert">{{ icon('warning') }}Od ponad 3 minut nie było cyklu harmonogramu. Sprawdź usługę na serwerze.</p>
+  {% endif %}
+  <div class="columns overview">
+    <div class="stack">
+      {% for m in status.modules %}
+        <section class="panel source">
+          <div class="monitor">
+            <div>
+              {{ module_state(m) }}
+              <h2><a href="/modules/{{ m.slug }}">{{ m.name }}</a></h2>
+              <p class="hint">{{ m.url|replace('https://', '') }}</p>
+            </div>
+            {% if m.enabled and m.next_check_at %}
+              <div class="dial" data-due="{{ m.next_check_at }}" data-start="{{ m.last_check_at or 0 }}">
+                <svg viewBox="0 0 120 120" aria-hidden="true">
+                  <circle cx="60" cy="60" r="55"/>
+                  <circle class="progress" cx="60" cy="60" r="55" pathLength="100" stroke-dasharray="0 100"/>
+                </svg>
+                <span>Następny</span>
+                <strong>{{ m.next_check_at|ago }}</strong>
+              </div>
+            {% endif %}
+          </div>
+          <dl class="facts">
+            <div><dt>Ostatni udany odczyt</dt><dd>{{ m.last_success_at|czas if m.last_success_at else 'Brak' }}</dd></div>
+            <div><dt>Kolejny odczyt</dt><dd>{{ m.next_check_at|czas if m.enabled else 'Wstrzymano' }}</dd></div>
+            <div><dt>Standardowo</dt><dd>Co {{ m.interval_minutes }} min</dd></div>
+          </dl>
+          {% if m.fast_start or m.fast_start2 %}
+            <p class="hint">Co {{ m.fast_interval_minutes }} min
+              {% if m.fast_start %} · {{ m.fast_start }}–{{ m.fast_end }}{% endif %}
+              {% if m.fast_start2 %} · {{ m.fast_start2 }}–{{ m.fast_end2 }}{% endif %}
+            </p>
+          {% endif %}
+          {% if m.last_error %}<p class="banner error">{{ icon('warning') }}{{ explanation(m.last_error) }}</p>{% endif %}
+          {% if m.latest %}
+            <a class="run-link" href="/modules/{{ m.slug }}#runs">
+              {% if m.latest.status == 'ok' %}
+                Historia odczytów · wpisy {{ m.latest.count }}, sygnały {{ m.latest.new_count }}
+              {% elif m.latest.status == 'running' %}Odczyt w toku
+              {% elif m.latest.status == 'skipped' %}Ostatni odczyt pominięto
+              {% else %}Sprawdź przyczynę błędu{% endif %} {{ icon('arrow') }}
+            </a>
+          {% endif %}
+          <div class="actions">
+            {% if m.enabled %}{{ check_now(m, csrf) }}{% endif %}
+            <form method="post" action="/modules/{{ m.slug }}/toggle">
+              {{ token(csrf) }}
+              {% if not m.enabled %}<input type="hidden" name="enabled" value="on">{% endif %}
+              <button class="{{ 'outlined' if m.enabled else 'filled' }}"
+                      {% if m.enabled %}data-confirm="Wstrzymać odczyty? Moduł pominie wiadomości oczekujące na wysyłkę."{% endif %}>
+                {{ icon('pause' if m.enabled else 'play') }}{{ 'Wstrzymaj' if m.enabled else 'Wznów' }}
+              </button>
+            </form>
+            <a class="text-btn" href="/modules/{{ m.slug }}">{{ icon('settings') }}Edytuj</a>
+          </div>
+        </section>
+      {% endfor %}
+    </div>
+    <section class="panel mail">
+      <div class="row">
+        <span class="mark">{{ icon('mail') }}</span>
+        {% if mail.error %}{{ badge('Błąd', 'error') }}
+        {% elif not mail.connected %}{{ badge('Brak połączenia') }}
+        {% elif mail.enabled and mail.recipient %}{{ badge('Włączona', 'good') }}
+        {% else %}{{ badge('Wyłączona') }}{% endif %}
+      </div>
+      <h2>Wysyłka do Dota</h2>
+      {% if mail.error %}<p class="warning">{{ explanation(mail.error) }}</p>
+      {% elif not mail.configured %}<p>Brakuje konfiguracji Gmaila na serwerze.</p>
+      {% elif not mail.connected %}<p>Połącz Gmail i ustaw adres Dota, aby wysyłać nowe sygnały.</p>
+      {% elif not mail.recipient %}<p>Podaj adres Dota w ustawieniach.</p>
+      {% else %}<p>{{ mail.recipient }}</p>{% endif %}
+      {% set d = status.deliveries %}
+      <dl class="facts">
+        <div><dt>W kolejce</dt><dd>{{ d.get('pending', 0) + d.get('inflight', 0) }}</dd></div>
+        <div><dt>Gmail przyjął</dt><dd>{{ d.get('accepted', 0) }}</dd></div>
+        <div><dt>Pominięto</dt><dd>{{ d.get('skipped', 0) }}</dd></div>
+      </dl>
+      {% if status.oldest_pending_at %}<p class="hint">W kolejce od {{ status.oldest_pending_at|czas }}</p>{% endif %}
+      {% set d = status.recent_deliveries %}
+      {% if d.get('unknown') or d.get('rejected') %}
+        <p class="warning">Ostatnie 24 godziny<br>Odrzucone · {{ d.get('rejected', 0) }}<br>Nieznany wynik · {{ d.get('unknown', 0) }}</p>
+      {% endif %}
+      <a class="tonal" href="/settings">Ustawienia wysyłki {{ icon('arrow') }}</a>
+    </section>
+  </div>
+  {{ history(signals, true) }}
+{% endblock %}

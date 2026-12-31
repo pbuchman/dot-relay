@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% from "ui.html" import icon, explanation, token, history, module_state, check_now, switch, badge %}
+{% set page = 'module' %}
+{% set m = module %}
+{% block title %}{{ m.name }}{% endblock %}
+{% block content %}
+  <a class="text-btn" href="/">{{ icon('back') }}Przegląd</a>
+  <div class="heading">
+    <div class="row"><h1>{{ m.name }}</h1>{{ module_state(m) }}</div>
+    {% if m.enabled %}{{ check_now(m, csrf) }}{% endif %}
+  </div>
+  {% if m.last_error %}<p class="banner error" role="alert">{{ icon('warning') }}{{ explanation(m.last_error) }}</p>{% endif %}
+  <div class="columns balanced">
+    <form class="panel source" id="schedule" method="post" action="/modules/{{ m.slug }}/settings">
+      {{ token(csrf) }}
+      <h2>Harmonogram</h2>
+      {{ switch('enabled', 'Monitoruj źródło', m.enabled) }}
+      <p class="hint">Wstrzymanie odczytów pomija też oczekujące wiadomości.</p>
+      <label>Adres źródła
+        <input type="url" required name="url" value="{{ m.url }}" aria-describedby="url-hint">
+      </label>
+      <p id="url-hint" class="hint">
+        {% if m.slug == 'tibo' %}Dla @thsottiaux obsługiwany jest tylko kanał Codex Reset.
+        {% else %}Użyj adresu obsługiwanego przez ten moduł.{% endif %}
+      </p>
+      <label class="inline">Odstęp w minutach
+        <input type="number" inputmode="numeric" name="interval_minutes" min="1" max="1440"
+               value="{{ m.interval_minutes }}" required>
+      </label>
+      <details class="windows" {% if m.fast_start or m.fast_start2 %}open{% endif %}>
+        <summary>Częstsze odczyty
+          {{ badge('Włączone', 'good') if m.fast_start or m.fast_start2 else badge('Wyłączone') }}
+          {{ icon('expand') }}
+        </summary>
+        <p class="hint">Ustaw do dwóch przedziałów dziennie według czasu w Warszawie.
+          Przedział może obejmować północ. Wyczyść obie godziny, aby go wyłączyć.</p>
+        {% for suffix in ['', '2'] %}
+          <fieldset>
+            <legend>Przedział {{ loop.index }}</legend>
+            <div class="pair">
+              <label>Od<input type="time" name="fast_start{{ suffix }}" value="{{ m['fast_start' ~ suffix] }}"></label>
+              <label>Do<input type="time" name="fast_end{{ suffix }}" value="{{ m['fast_end' ~ suffix] }}"></label>
+            </div>
+          </fieldset>
+        {% endfor %}
+        <label class="inline">Krótszy odstęp w minutach
+          <input type="number" name="fast_interval_minutes" inputmode="numeric" min="1" max="1440"
+                 value="{{ m.fast_interval_minutes }}" required>
+        </label>
+      </details>
+      <button class="filled" type="submit">{{ icon('check') }}Zapisz harmonogram</button>
+    </form>
+    <section class="panel" id="runs">
+      <h2>Historia odczytów</h2>
+      <dl class="facts">
+        <div><dt>Ostatni udany</dt><dd>{{ m.last_success_at|czas if m.last_success_at else 'Brak' }}</dd></div>
+        <div><dt>Następny</dt><dd>{{ m.next_check_at|czas if m.enabled else 'Wstrzymano' }}</dd></div>
+      </dl>
+      {% if runs and runs[0].gap %}
+        <p class="warning">Po dłuższej przerwie źródło może już nie zawierać części wpisów.</p>
+      {% endif %}
+      {% if m.retry_after_at and m.next_check_at == m.retry_after_at %}
+        <p class="warning">Źródło ograniczyło częstotliwość odczytów.</p>
+      {% endif %}
+      {% if not runs %}<p class="hint">Tu zobaczysz wynik pierwszego odczytu.</p>{% endif %}
+      <div class="rows">
+        {% for run in runs %}
+          <details class="run" {% if loop.first and run.error %}open{% endif %}>
+            <summary>
+              <span>{{ run.started_at|czas }}</span>
+              {% if run.status == 'ok' %}{{ badge('Udany', 'good') }}
+              {% elif run.status == 'running' %}{{ badge('W toku', 'wait') }}
+              {% elif run.status == 'skipped' %}{{ badge('Pominięto') }}
+              {% else %}{{ badge('Błąd', 'error') }}{% endif %}
+              {{ icon('expand') }}
+            </summary>
+            <div class="detail">
+              {% if run.finished_at %}<p>Koniec · {{ run.finished_at|czas }}</p>{% endif %}
+              {% if run.status == 'ok' %}<p>Wpisy · {{ run.count }} &nbsp; Nowe sygnały · {{ run.new_count }}</p>{% endif %}
+              {% if run.error %}<p class="warning">{{ explanation(run.error) }}</p>{% endif %}
+            </div>
+          </details>
+        {% endfor %}
+      </div>
+    </section>
+  </div>
+  {{ history(signals) }}
+{% endblock %}
