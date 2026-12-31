@@ -1,0 +1,119 @@
+# Dot Relay user deployment
+
+Run as the dedicated application user on Linux with Python 3.12, an active
+systemd user manager, and either Python venv support or an existing `uv` on
+PATH. For unattended operation, verify that the manager survives logout and
+starts at boot. The installer cannot change account or login policy.
+
+## Prepare
+
+1. Use a reviewed, CI-verified commit. Create a clean archive from that commit,
+   transfer it to a private staging directory and verify its integrity. Include
+   `app/`, `deploy/systemd/`, `scripts/release.py`, `requirements.lock` and
+   `prompts/` when present. Keep the source tree separate from the install
+   directory. The supplied SHA identifies the archive. The installer has no
+   repository access to establish provenance.
+2. Provision the application's `~/.config/dot-relay/` directory (0700) and
+   `runtime.env` (0600) via the approved local procedure. Both must be owned by
+   this user. Use regular files and real directories. Keep credentials and mail
+   grants outside every release. Reserve `DOT_RELAY_SHA` for the installer.
+3. Check that the five `dot-relay-*` unit names from `deploy/systemd/` are
+   available or already managed by this installer. Confirm that the release
+   supports the existing schema, and use the approved state backup procedure
+   before any schema change. Keep storage path overrides out of `runtime.env`
+   so the installer and scheduler use the same worker lock.
+4. Verify the monitoring export directory `/var/lib/dot-relay-monitor` is
+   owned by the application user with group `netdata` and mode 2750. The
+   separately authorized Netdata installation provisions it. Until then the
+   monitor job fails even if the timer is active. The application installer
+   makes no privileged changes.
+
+## Deploy and verify
+
+From the staging directory, set `SHA` to the verified 40-character lowercase
+commit identifier. The command starts the web application and both timers.
+
+```sh
+python3.12 scripts/release.py --sha "$SHA"
+```
+
+The installer builds an isolated environment under
+`~/.local/lib/dot-relay/releases/<sha>/.venv`. A repeat deployment reuses that
+release after comparing the installed payload with the verified archive.
+Missing, added, changed or symlinked payload entries block deployment.
+Generated Python cache files and the existing virtual environment are outside
+the comparison. Deployments serialize on
+`deploy.lock`. Under the application's `worker.lock`, the installer runs
+`python -m app.database init` through the user manager before switching the
+`current` symlink atomically. Schema rejection leaves the active release
+selected. The installer replaces the unit files, restarts the web service
+and requires HTTP 200, boolean `ok=true` and the selected SHA through the
+private Unix socket. It then enables the web service and timers and checks
+that each is active. Save the verified SHA and previous SHA from the receipt.
+
+Independent checks from the same user session follow.
+
+```sh
+readlink "$HOME/.local/lib/dot-relay/current"
+curl --fail --silent --show-error --max-time 3 \
+  --unix-socket "$XDG_RUNTIME_DIR/dot-relay/web.sock" http://localhost/healthz
+systemctl --user list-timers dot-relay-scheduler.timer dot-relay-monitor.timer
+systemctl --user show dot-relay-scheduler.service dot-relay-monitor.service \
+  --property=Id,Result,ExecMainStatus,ExecMainExitTimestamp
+```
+
+Confirm the receipt and health SHA match, and check both jobs after a full
+minute. The scheduler timer targets second 00 and the monitor targets second
+30 of each minute. Both allow one second of timer coalescing. A persistent
+timer can trigger once on resume after missed runs. Scheduling, source reads,
+mail acceptance and notification receipt are separate checks. The local web
+socket lives in a 0700 runtime directory. No TCP listener is installed.
+
+## Recover
+
+Activation failure attempts to restart and verify the previously installed
+release. On a first launch without a prior release, the installer attempts to
+disable and stop the new services and timers. If interrupted or recovery fails,
+check the selected symlink, local health response and unit state before any
+retry. Preserve partial releases and state for diagnosis.
+
+For an approved rollback select a known good, installed, schema-compatible
+release. Stage its independently verified archive as in step 1. Set
+`PREVIOUS_SHA` explicitly and run the installer from that staging directory.
+
+```sh
+python3.12 scripts/release.py --rollback "$PREVIOUS_SHA"
+```
+
+Repeat the independent checks. The SQLite database, outbox, runtime file and
+mail grants remain in place. A rollback never reverses migrations, clears the
+queue or recalls sent messages. Stop and use an approved recovery plan if a
+schema is incompatible.
+
+## Deploy from a Mac
+
+After the one-time setup above, run the launcher from a reviewed checkout.
+Use a trusted SSH alias for the application user with host verification
+already established. Set `REPO` to the personal GitHub repository
+(`OWNER/PROJECT`) and `SHA` to its reviewed full commit ID.
+
+```sh
+python3 scripts/deploy.py --host "$HOST" --repo "$REPO" --sha "$SHA"
+```
+
+The launcher matches the local origin, checks the GitHub main tip and
+successful push workflow (`ci.yml`) and jobs for this commit. It uses
+the repository owner's GitHub CLI account. To examine the package first,
+run `python3 scripts/deploy.py --repo "$REPO" --sha "$SHA" --pack-only relay.tar`
+with an unused output path. Packing alone is local and skips CI checks.
+Pass `--archive relay.tar` to the deployment command to require byte equality
+with a fresh Git archive of the same commit.
+
+SSH transfers the archive privately. A separate noninteractive connection
+checks SHA-256 before extraction and runs the installer with closed input.
+A PATH guard blocks and reports calls by name to sudo, su and pkexec.
+This guard does not intercept absolute paths or commands launched by systemd.
+Verify the result independently as described above. For an authorized return,
+select a previously installed, compatible ancestor of main and run
+`python3 scripts/deploy.py --host "$HOST" --repo "$REPO" --sha "$PREVIOUS_SHA" --rollback`.
+The same CI and archive checks apply.

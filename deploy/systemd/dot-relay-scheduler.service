@@ -1,0 +1,12 @@
+[Unit]
+Description=Dot Relay scheduler
+After=dot-relay-web.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/.local/lib/dot-relay/current
+EnvironmentFile=%h/.config/dot-relay/runtime.env
+EnvironmentFile=%h/.local/lib/dot-relay/current/release.env
+UMask=0077
+NoNewPrivileges=yes
+ExecStart=%h/.local/lib/dot-relay/current/.venv/bin/python -m app.scheduler

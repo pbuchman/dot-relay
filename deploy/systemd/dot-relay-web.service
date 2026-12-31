@@ -1,0 +1,19 @@
+[Unit]
+Description=Dot Relay local web service
+After=network.target
+
+[Service]
+Type=exec
+WorkingDirectory=%h/.local/lib/dot-relay/current
+EnvironmentFile=%h/.config/dot-relay/runtime.env
+EnvironmentFile=%h/.local/lib/dot-relay/current/release.env
+RuntimeDirectory=dot-relay
+RuntimeDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ExecStart=%h/.local/lib/dot-relay/current/.venv/bin/python -m uvicorn app.main:app --uds %t/dot-relay/web.sock --no-access-log --no-proxy-headers
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
