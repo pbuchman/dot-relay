@@ -1,6 +1,7 @@
 """Private persistent state. All scheduling timestamps are UTC Unix seconds."""
 
 import argparse
+import math
 import re
 import sqlite3
 import time
@@ -46,8 +47,12 @@ CREATE INDEX IF NOT EXISTS outbox ON signals(status, due_at);
 """
 
 
+def request_time():
+    return time.time()
+
+
 def now():
-    return int(time.time())
+    return int(request_time())
 
 
 @contextmanager
@@ -96,13 +101,27 @@ def _in_window(ts, windows):
                for start, end in windows)
 
 
+# Keep the latest request's fractional timestamp in the existing run record.
+# The modules table retains integer schedule timestamps for older releases.
+_MODULES_SQL = """
+    SELECT m.*, (SELECT started_at FROM runs WHERE slug=m.slug ORDER BY id DESC LIMIT 1)
+        AS request_started_at FROM modules m
+"""
+
+
+def module_row(db, slug):
+    return db.execute(_MODULES_SQL + " WHERE m.slug=?", (slug,)).fetchone()
+
+
 def next_check(row, current):
     if not row["enabled"]:
         return None
     last = row["last_check_at"]
     floor = max(row["retry_after_at"] or 0, last + 60 if last is not None else 0)
+    request = row["request_started_at"] if "request_started_at" in row.keys() else None
+    earliest = max(floor, request + 60) if request is not None else floor
     if row["manual_at"] is not None or last is None:
-        return max(floor, row["manual_at"] if row["manual_at"] is not None else current)
+        return max(earliest, row["manual_at"] if row["manual_at"] is not None else current)
     normal = max(floor, last + 60 * row["interval_minutes"])
     windows = _windows(row)
     if windows:
@@ -110,14 +129,16 @@ def next_check(row, current):
         first = max(floor, last + 60 * row["fast_interval_minutes"])
         for ts in range(first, normal, 60):
             if _in_window(ts, windows):
-                return ts
-    return normal
+                return max(earliest, ts)
+    return max(earliest, normal)
 
 
 def _module(row):
     data = dict(row)
     data["enabled"] = bool(data["enabled"])
-    data["next_check_at"] = next_check(data, now())
+    due = next_check(data, now())
+    data["next_check_at"] = math.ceil(due) if due is not None else None
+    data.pop("request_started_at")
     return data
 
 
@@ -125,7 +146,7 @@ def get_status():
     with connection() as db:
         return {
             "last_tick_at": db.execute("SELECT last_tick_at FROM scheduler").fetchone()[0],
-            "modules": [_module(row) for row in db.execute("SELECT * FROM modules ORDER BY slug")
+            "modules": [_module(row) for row in db.execute(_MODULES_SQL + " ORDER BY m.slug")
                         if row["slug"] in MODULES],
             "deliveries": dict(db.execute(
                 "SELECT status, count(*) FROM signals WHERE action != 'BASELINE' GROUP BY status"
@@ -142,7 +163,7 @@ def get_status():
 
 def get_module(slug):
     with connection() as db:
-        row = db.execute("SELECT * FROM modules WHERE slug=?", (slug,)).fetchone()
+        row = module_row(db, slug)
         if row is None or slug not in MODULES:
             raise KeyError(slug)
         return _module(row)
@@ -163,18 +184,32 @@ def save_settings(slug, *, enabled, interval_minutes, fast_start="", fast_end=""
     if url is not None and not MODULES[slug].validate_url(url):
         raise ValueError("invalid URL")
     with connection(write=True) as db:
-        result = db.execute("""
-            UPDATE modules SET enabled_at=CASE WHEN ? THEN coalesce(enabled_at, ?) END,
-                enabled=?, interval_minutes=?, fast_start=?, fast_end=?,
-                fast_start2=?, fast_end2=?, fast_interval_minutes=?, url=coalesce(?,url),
-                manual_at=CASE WHEN ? THEN manual_at END WHERE slug=?
-            """, (enabled, now(), enabled, interval_minutes, fast_start, fast_end, fast_start2, fast_end2,
-                  fast_interval_minutes, url, enabled, slug))
-        if not result.rowcount:
-            raise KeyError(slug)
-        if not enabled:
-            db.execute("""UPDATE signals SET status='skipped', error='paused'
-                          WHERE slug=? AND status='pending'""", (slug,))
+        _set_enabled(db, slug, enabled)
+        db.execute("""
+            UPDATE modules SET interval_minutes=?, fast_start=?, fast_end=?,
+                fast_start2=?, fast_end2=?, fast_interval_minutes=?, url=coalesce(?,url)
+            WHERE slug=?
+            """, (interval_minutes, fast_start, fast_end, fast_start2, fast_end2,
+                  fast_interval_minutes, url, slug))
+
+
+def _set_enabled(db, slug, enabled):
+    if type(enabled) is not bool:
+        raise ValueError("invalid state")
+    result = db.execute("""
+        UPDATE modules SET enabled_at=CASE WHEN ? THEN coalesce(enabled_at, ?) END,
+            enabled=?, manual_at=CASE WHEN ? THEN manual_at END WHERE slug=?
+        """, (enabled, now(), enabled, enabled, slug))
+    if not result.rowcount:
+        raise KeyError(slug)
+    if not enabled:
+        db.execute("""UPDATE signals SET status='skipped', error='paused'
+                      WHERE slug=? AND status='pending'""", (slug,))
+
+
+def toggle(slug, enabled):
+    with connection(write=True) as db:
+        _set_enabled(db, slug, enabled)
 
 
 def check_now(slug):
@@ -186,7 +221,7 @@ def check_now(slug):
 
 def recent_runs(slug, limit=20):
     with connection() as db:
-        return [dict(row) for row in db.execute(
+        return [dict(row, started_at=int(row["started_at"])) for row in db.execute(
             "SELECT * FROM runs WHERE slug=? ORDER BY id DESC LIMIT ?", (slug, limit))]
 
 

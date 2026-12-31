@@ -28,6 +28,28 @@ starts at boot. The installer cannot change account or login policy.
    monitor job fails even if the timer is active. The application installer
    makes no privileged changes.
 
+## Private HTTPS and configuration
+
+Choose a dedicated, unused HTTPS port and a restricted Tailscale policy for
+the owner device. Check the actual grants and client connectivity. Enabling
+a Serve listener alone does not grant network access. Avoid sharing an origin
+with another application. Keep Funnel off. An authorized host administrator
+can bind the route once, using the service user's numeric UID.
+
+```sh
+tailscale serve --bg --https="$PORT" "unix:/run/user/$APP_UID/dot-relay/web.sock"
+```
+
+Set `DOT_RELAY_OWNER` to the exact Tailscale login name and `DOT_RELAY_ORIGIN`
+to the HTTPS origin including the correct port. Do not include a trailing path.
+Set `DOT_RELAY_CONTACT` to an operator contact for the feed publisher.
+See [mail setup](mail.md) for the sender, recipient and Google Web client.
+Use the default state directory and never enable demonstration mode here.
+Check each route after setup and compare existing routes to the preflight
+inventory. From the approved device, check the exact SHA at `/healthz`,
+then open the owner dashboard in Chrome. Localhost probes do not exercise
+the remote policy or browser login.
+
 ## Deploy and verify
 
 From the staging directory, set `SHA` to the verified 40-character lowercase

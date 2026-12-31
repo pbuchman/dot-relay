@@ -1,27 +1,221 @@
-"""Private installation rehearsal, disconnected from external sources."""
+"""Small owner-only control panel for the scheduler and its single destination."""
+import hashlib
 import os
-from datetime import datetime
-from html import escape
+import re
+import secrets
+from datetime import UTC, datetime
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+from uuid import uuid4
 
-from fastapi.responses import HTMLResponse
+from fastapi import Depends, HTTPException, Request
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
 
-from app import database
+from app import database, delivery
 from app.access import private_app
+from app.modules import MODULES
 
+BASE = Path(__file__).resolve().parent
+GOOGLE_COOKIE = "__Host-relay-google"
 app = private_app()
+app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
+templates = Jinja2Templates(directory=BASE / "templates")
+
+NOTICES = {
+    "saved": "Harmonogram zapisany.",
+    "paused": "Odczyty wstrzymane.",
+    "resumed": "Odczyty wznowione.",
+    "duplicate": "Ten test już zlecono. Sprawdź zapisany wynik poniżej.",
+    "queued": "Odczyt zaplanowany na najbliższy dozwolony cykl.",
+    "mail": "Ustawienia wysyłki zapisane.",
+    "connected": "Połączono Gmail. Przed włączeniem wysyłki sprawdź wiadomość testową.",
+    "disconnected": "Odłączono Gmail i zatrzymano automatyczną wysyłkę.",
+    "accepted": "Gmail przyjął test. Sprawdź powiadomienie w rozmowie z Django.",
+}
+PROBLEMS = {
+    "schedule": "Nie zapisano zmian. Sprawdź adres źródła, odstępy i pary godzin.",
+    "unavailable": "Wznów odczyty przed zleceniem kontroli.",
+    "stale": "Ustawienia zostały zmienione. Sprawdź aktualne dane.",
+    "oauth": "Nie udało się potwierdzić konta. Sprawdź wybrane konto i ponów połączenie.",
+    "config": "Sprawdź połączenie Gmaila, adres Dota i wynik testu.",
+    "rejected": "Test odrzucony. Sprawdź połączenie i adres Dota.",
+    "retry": "Nie udało się połączyć z Gmailem. Spróbuj później.",
+    "unknown": "Wynik testu nieznany. Przed powtórzeniem sprawdź Wysłane w Gmailu.",
+}
 
 
-def timestamp(value):
-    return datetime.fromtimestamp(value, database.ZONE).isoformat() if value else "Czekam na timer"
+def local_time(value):
+    if not value:
+        return "—"
+    if isinstance(value, str):
+        stamp = datetime.fromisoformat(value)
+    else:
+        stamp = datetime.fromtimestamp(value, UTC)
+    return stamp.astimezone(database.ZONE).strftime("%d.%m.%Y, %H:%M:%S")
 
 
-@app.get("/", response_class=HTMLResponse)
-def dashboard():
-    last = database.get_status()["last_tick_at"]
-    history = "".join(f"<li>{timestamp(row['started_at'])}</li>"
-                      for row in database.recent_runs("probe", 10))
-    return (f'<!doctype html><html lang="pl"><meta charset="utf-8"><title>Dot Relay</title>'
-            f'<h1>Dot Relay</h1><p>Próba instalacji B · wysyłka wyłączona</p>'
-            f'<p>Wersja {escape(os.getenv("DOT_RELAY_SHA", "development"))}</p>'
-            f'<p>Ostatnie wykonanie {timestamp(last)}</p><h2>Historia przebiegów</h2>'
-            f'<ol>{history}</ol></html>')
+def relative(value):
+    if not value:
+        return "—"
+    delta = int(value - database.now())
+    if abs(delta) < 1:
+        return "teraz"
+    seconds = abs(delta)
+    delay = f"{seconds // 60} min" if seconds >= 60 else f"{seconds} s"
+    return f"za {delay}" if delta > 0 else f"{delay} temu"
+
+
+templates.env.filters.update(czas=local_time, ago=relative)
+
+
+def render(request, page, **extra):
+    result = request.query_params.get("result")
+    status = database.get_status()
+    signals = []
+    for m in status["modules"]:
+        m["name"] = m["slug"].capitalize()
+        m["latest"] = next(iter(database.recent_runs(m["slug"], 1)), None)
+        if page == "dashboard":
+            signals.extend(database.recent_signals(m["slug"], 5))
+    signals.sort(key=lambda s: s["id"], reverse=True)
+    mail = delivery.status()
+    mail["sender"] = mail["sender"] or os.environ.get("DOT_RELAY_SENDER", "")
+    values = dict(demo=request.state.demo, csrf=request.state.csrf, now=database.now(),
+                  notice=NOTICES.get(result, ""), problem=PROBLEMS.get(result, ""),
+                  sha=os.environ.get("DOT_RELAY_SHA", ""), status=status, mail=mail,
+                  signals=signals[:5])
+    values.update(extra)
+    return templates.TemplateResponse(request=request, name=f"{page}.html", context=values)
+
+
+@app.get("/")
+def dashboard(request: Request):
+    return render(request, "dashboard")
+
+
+def known_module(slug: str):
+    if slug not in MODULES:
+        raise HTTPException(404)
+    return slug
+
+
+@app.get("/modules/{slug}")
+def detail(request: Request, slug: str = Depends(known_module)):
+    module = database.get_module(slug)
+    module["name"] = slug.capitalize()
+    runs = database.recent_runs(slug)
+    for newer, older in zip(runs, runs[1:]):
+        newer["gap"] = newer["started_at"] - older["started_at"] > 2 * module["interval_minutes"] * 60 + 60
+    return render(request, "module", module=module, runs=runs,
+                  signals=database.recent_signals(slug))
+
+
+@app.get("/settings")
+def settings(request: Request):
+    prompt = (BASE.parent / "prompts/django.md").read_text()
+    sender = delivery.status()["sender"] or os.environ.get("DOT_RELAY_SENDER", "")
+    if sender:
+        prompt = f"Zatwierdzony nadawca Dot Relay to {sender}.\n\n" + prompt
+    return render(request, "settings", prompt=prompt, test_id="test-" + uuid4().hex)
+
+
+async def form_data(request: Request):
+    form = await request.form()
+    csrf = form.get("csrf", "")
+    if not (csrf.isascii() and secrets.compare_digest(csrf, request.state.csrf)):
+        raise HTTPException(403)
+    return form
+
+
+def result(where, key):
+    return RedirectResponse(f"{where}?result={key}", status_code=303)
+
+
+@app.post("/modules/{slug}/settings")
+def schedule(slug: str = Depends(known_module), form=Depends(form_data)):
+    try:
+        database.save_settings(slug, enabled=form.get("enabled") == "on",
+            interval_minutes=int(form["interval_minutes"]),
+            fast_interval_minutes=int(form.get("fast_interval_minutes", "1")),
+            url=form["url"].strip(), **{key: form.get(key, "") for key in
+            ("fast_start", "fast_end", "fast_start2", "fast_end2")})
+    except (ValueError, KeyError):
+        return result(f"/modules/{slug}", "schedule")
+    return result(f"/modules/{slug}", "saved")
+
+
+@app.post("/modules/{slug}/toggle")
+def toggle(slug: str = Depends(known_module), form=Depends(form_data)):
+    enabled = form.get("enabled") == "on"
+    database.toggle(slug, enabled)
+    return result("/", "resumed" if enabled else "paused")
+
+
+@app.post("/modules/{slug}/check")
+def check(slug: str = Depends(known_module), form=Depends(form_data)):
+    try:
+        database.check_now(slug)
+    except ValueError:
+        return result(f"/modules/{slug}", "unavailable")
+    return result(f"/modules/{slug}", "queued")
+
+
+def auth_binding(state):
+    return hashlib.sha256(state.encode()).hexdigest()
+
+
+@app.post("/settings/{action}")
+def mail_action(action: str, form=Depends(form_data)):
+    version = form.get("version")
+    current = delivery.status()
+    if version != current["version"]:
+        return result("/settings", "stale")
+    try:
+        if action == "connect":
+            location = delivery.start_oauth(expected_version=version)
+            state = parse_qs(urlsplit(location).query)["state"][0]
+            response = RedirectResponse(location, 303)
+            response.set_cookie(GOOGLE_COOKIE, auth_binding(state), max_age=600, secure=True,
+                                httponly=True, samesite="lax")
+            return response
+        if action == "mail":
+            delivery.configure(form.get("recipient", ""), form.get("enabled") == "on",
+                               expected_version=version)
+            return result("/settings", "mail")
+        if action == "disconnect":
+            delivery.disconnect(expected_version=version)
+            return result("/settings", "disconnected")
+        if action == "test":
+            test_id = form.get("test_id", "")
+            if not re.fullmatch("test-[0-9a-f]{32}", test_id):
+                return result("/settings", "stale")
+            if test_id == current.get("last_test_id"):
+                return result("/settings", "duplicate")
+            test = dict(module="tibo", external_id=test_id,
+                        published_at=datetime.now(UTC).isoformat(),
+                        title="Test połączenia Dot Relay",
+                        content="Test syntetyczny. Nie potwierdza zmiany ani resetu limitów.",
+                        url="https://codex-reset.com/")
+            return result("/settings", delivery.send(test, "TEST", version))
+    except delivery.DeliveryError as exc:
+        return result("/settings", "stale" if str(exc) == "stale" else "config")
+    raise HTTPException(404)
+
+
+@app.get("/auth/callback")
+def callback(request: Request):
+    state = request.query_params.get("state", "")
+    code = request.query_params.get("code", "")
+    bound = request.cookies.get(GOOGLE_COOKIE, "")
+    key = "oauth"
+    if code and state and bound.isascii() and secrets.compare_digest(bound, auth_binding(state)):
+        try:
+            delivery.finish_oauth(code, state)
+            key = "connected"
+        except delivery.DeliveryError:
+            pass
+    response = result("/settings", key)
+    response.delete_cookie(GOOGLE_COOKIE, secure=True, httponly=True, samesite="lax")
+    return response

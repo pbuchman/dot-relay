@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% set page = 'settings' %}
+{% from "ui.html" import icon, token, switch, badge %}
+{% macro mail_fields() %}
+  {{ token(csrf) }}
+  <input type="hidden" name="version" value="{{ mail.version }}">
+{% endmacro %}
+{% block title %}Ustawienia{% endblock %}
+{% block content %}
+  <div class="heading">
+    <div>
+      <h1>Ustawienia wysyłki</h1>
+      <p class="hint">Połącz Gmail, zapisz adres Dota i sprawdź odbiór wiadomości testowej.</p>
+    </div>
+  </div>
+  <div class="columns balanced">
+    <div class="stack">
+      <section class="panel mail">
+        <div class="row">
+          <h2>Gmail</h2>
+          {% if mail.connected %}{{ badge('Połączono', 'good') }}
+          {% else %}{{ badge('Brak połączenia') }}{% endif %}
+        </div>
+        {% if mail.sender %}<p>{{ mail.sender }}</p>{% endif %}
+        {% if mail.error %}
+          <p class="warning">{{ 'Połącz konto ponownie.' if mail.error == 'reauthorize' else 'Sprawdź konfigurację Gmaila na serwerze.' }}</p>
+        {% elif not mail.configured %}<p>Brakuje konfiguracji Gmaila na serwerze.</p>{% endif %}
+        {% if mail.connected %}
+          <form method="post" action="/settings/disconnect">
+            {{ mail_fields() }}
+            <button class="outlined" data-confirm="Odłączyć Gmail i zatrzymać wysyłkę do Dota?">Odłącz Gmail</button>
+          </form>
+        {% elif mail.configured %}
+          <form method="post" action="/settings/connect">
+            {{ mail_fields() }}
+            <button class="tonal">{{ icon('mail') }}Połącz Gmail</button>
+          </form>
+        {% endif %}
+      </section>
+      <section class="panel">
+        <div class="row">
+          <h2>Wiadomości do Dota</h2>
+          {{ badge('Włączone', 'good') if mail.enabled else badge('Wyłączone') }}
+        </div>
+        <form method="post" action="/settings/mail">
+          {{ mail_fields() }}
+          <label>Adres Dota
+            <input type="email" name="recipient" required autocomplete="off" maxlength="76"
+                   value="{{ mail.recipient }}" {% if mail.enabled %}readonly{% endif %} aria-describedby="recipient-help">
+          </label>
+          <p class="hint" id="recipient-help">{{ 'Aby zmienić adres, wyłącz wysyłkę i zapisz ustawienia.' if mail.enabled else 'Użyj adresu w domenie @dotmail.com.' }}</p>
+          {{ switch('enabled', 'Wysyłaj nowe sygnały', mail.enabled,
+                    not (mail.connected and mail.recipient and mail.tested)) }}
+          {% if not mail.tested %}
+            <p class="hint">Wysyłkę możesz włączyć po teście.</p>
+          {% else %}
+            <p class="hint">Przed włączeniem wysyłki sprawdź, czy Django odpowiedział w Docie na ten sam identyfikator testu.</p>
+          {% endif %}
+          <button class="filled">{{ icon('check') }}Zapisz ustawienia</button>
+        </form>
+        <form method="post" class="test" action="/settings/test">
+          {{ mail_fields() }}
+          <input type="hidden" name="test_id" value="{{ test_id }}">
+          <h3>Test połączenia</h3>
+          {% if mail.last_test_id or mail.last_test_status %}
+            {% set results = {
+              'accepted': ('Gmail przyjął test', 'good'),
+              'rejected': ('Test odrzucony', 'error'),
+              'retry': ('Można ponowić próbę', 'wait'),
+              'unknown': ('Nieznany wynik', 'wait')
+            } %}
+            <dl class="facts">
+              {% if mail.last_test_id %}
+                <div><dt>Identyfikator ostatniego testu</dt><dd>{{ mail.last_test_id }}</dd></div>
+              {% endif %}
+              {% if mail.last_test_status %}
+                {% set result = results.get(mail.last_test_status, results.unknown) %}
+                <div><dt>Wynik ostatniego testu</dt><dd>{{ badge(result[0], result[1]) }}</dd></div>
+              {% endif %}
+            </dl>
+            {% if mail.last_test_status == 'unknown' %}
+              <p class="warning">Przed kolejną próbą sprawdź folder Wysłane w Gmailu i rozmowę z Django.</p>
+            {% endif %}
+          {% endif %}
+          {% if mail.connected and mail.recipient %}
+            <p class="hint">Test trafi na zapisany adres {{ mail.recipient }}. Sprawdź odbiór w Docie.</p>
+          {% else %}
+            <p class="hint">Najpierw połącz Gmail i zapisz adres Dota.</p>
+          {% endif %}
+          <button class="outlined" {% if not mail.connected or not mail.recipient %}disabled{% endif %}>
+            {{ icon('send') }}Wyślij test
+          </button>
+        </form>
+      </section>
+    </div>
+    <section class="panel source">
+      <h2>Instrukcja dla Dota</h2>
+      <p>Wklej instrukcję w rozmowie z Django i wskaż zaufany adres nadawcy.</p>
+      <textarea id="prompt" aria-label="Instrukcja dla Dota" rows="14" readonly spellcheck="false">{{ prompt }}</textarea>
+      <div class="actions">
+        <button type="button" class="filled" id="copy" hidden>{{ icon('copy') }}Kopiuj instrukcję</button>
+        <span class="hint" role="status" id="copy-status"></span>
+      </div>
+    </section>
+  </div>
+{% endblock %}

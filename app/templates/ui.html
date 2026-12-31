@@ -1,0 +1,134 @@
+{% macro icon(name) -%}
+  {% set paths = {
+    'dashboard': 'M3 4h7v7H3zM14 4h7v4h-7zM3 15h7v5H3zM14 12h7v8h-7z',
+    'settings': 'M3 7h3m5 0h10M3 17h10m5 0h3M11 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0M18 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0',
+    'refresh': 'M4 10a8 8 0 1 1 1 7M4 4v6h6',
+    'check': 'm4 12 5 5L20 6',
+    'mail': 'M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2Zm-2 2 9 7 9-7',
+    'arrow': 'M4 12h16m-7-7 7 7-7 7',
+    'back': 'M20 12H4m7-7-7 7 7 7',
+    'external': 'M8 5H5q-2 0-2 2v12q0 2 2 2h12q2 0 2-2v-3M11 13 21 3m-8 0h8v8',
+    'pause': 'M8 5v14m8-14v14',
+    'play': 'M6 4v16l13-8z',
+    'expand': 'm6 9 6 6 6-6',
+    'copy': 'M9 8h11v13H9zM5 16H4V3h11v1',
+    'signal': 'M4 17a3 3 0 1 0 6 0 3 3 0 1 0-6 0M5 9a10 10 0 0 1 10 10M6 3a15 15 0 0 1 15 15',
+    'warning': 'M12 3 2 20h20zM12 9v4m0 3v.2',
+    'send': 'm3 4 18 8-18 8 3-8Zm3 8h7',
+    'clock': 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 6v6l4 2'
+  } %}
+  <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+       stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="{{ paths[name] }}"/></svg>
+{%- endmacro %}
+
+{% macro token(csrf) -%}
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+{%- endmacro %}
+
+{% macro switch(name, label, checked, disabled=false) -%}
+  <label class="switch">
+    <span>{{ label }}</span>
+    <input type="checkbox" role="switch" name="{{ name }}" {% if checked %}checked{% endif %}
+           {% if disabled %}disabled{% endif %}>
+    <span class="track" aria-hidden="true">{{ icon('check') }}</span>
+  </label>
+{%- endmacro %}
+
+{% macro badge(text, kind='') -%}
+  <span class="badge {{ kind }}"><span aria-hidden="true"></span>{{ text }}</span>
+{%- endmacro %}
+
+{% macro explanation(code) -%}
+  {{ {
+    'source_error': 'Nie udało się odczytać źródła.',
+    'timeout': 'Źródło nie odpowiedziało na czas.',
+    'retry_after': 'Źródło poprosiło o późniejszą próbę.',
+    'stale': 'Źródło nie potwierdziło aktualności danych.',
+    'interrupted': 'Operacja została przerwana.',
+    'settings_changed': 'W trakcie odczytu zmieniły się ustawienia.',
+    'mail_changed': 'Ustawienia wysyłki się zmieniły.',
+    'mail_unavailable': 'W chwili wykrycia sygnału nie udało się odczytać ustawień wysyłki.',
+    'mail_off': 'Wysyłka była nieaktywna.',
+    'superseded': 'Wykryto nowszą wersję wpisu.',
+    'paused': 'Wstrzymano moduł.',
+    'retry': 'Nie udało się rozpocząć wysyłki.',
+    'rejected': 'Wysyłka się nie powiodła.',
+    'unknown': 'Brak potwierdzenia z Gmaila.',
+    'reauthorize': 'Połącz konto Gmail ponownie.',
+    'invalid_config': 'Sprawdź konfigurację Gmaila na serwerze.'
+  }.get(code, code) }}
+{%- endmacro %}
+
+{% macro module_state(m) -%}
+  {% if not m.enabled %}{{ badge('Wstrzymano') }}
+  {% elif m.last_error %}{{ badge('Błąd odczytu', 'error') }}
+  {% elif not m.baseline_at %}{{ badge('Pierwszy odczyt', 'wait') }}
+  {% else %}{{ badge('Włączony', 'good') }}{% endif %}
+{%- endmacro %}
+
+{% macro delivery(state) -%}
+  {% set labels = {
+    'pending': ('W kolejce', 'wait'), 'inflight': ('Wysyłanie', 'wait'),
+    'accepted': ('Przyjęte przez Gmail', 'good'), 'rejected': ('Odrzucone', 'error'),
+    'unknown': ('Nieznany wynik', 'wait'), 'skipped': ('Pominięte', '')
+  } %}
+  {% set pair = labels.get(state, ('Brak wysyłki', '')) %}
+  {{ badge(pair[0], pair[1]) }}
+{%- endmacro %}
+
+{% macro check_now(m, csrf) -%}
+  <form method="post" action="/modules/{{ m.slug }}/check">
+    {{ token(csrf) }}
+    <button class="filled" {% if not m.enabled or m.manual_at %}disabled{% endif %}>
+      {{ icon('refresh') }}{{ 'Zlecono odczyt' if m.manual_at else 'Sprawdź teraz' }}
+    </button>
+  </form>
+{%- endmacro %}
+
+{% macro history(signals, include_source=false) %}
+  <section class="history" aria-labelledby="signals">
+    <h2 id="signals">Ostatnie sygnały</h2>
+    {% if signals %}
+      <p class="hint">Przyjęcie przez Gmail nie potwierdza odbioru w Docie.</p>
+      <div class="rows">
+        {% for s in signals %}
+          <details class="signal">
+            <summary>
+              <span class="content">
+                <span class="hint">
+                  {% if include_source %}{{ s.slug|capitalize }} · {% endif %}
+                  {{ 'Aktualizacja' if s.action == 'UPDATE' else 'Nowy wpis' }} · {{ s.created_at|czas }}
+                </span>
+                <strong dir="auto">{{ s.title or s.body|truncate(140) }}</strong>
+              </span>
+              {{ delivery(s.status) }}
+              {{ icon('expand') }}
+            </summary>
+            <div class="detail">
+              <p class="post" dir="auto">{{ s.body }}</p>
+              <dl class="facts">
+                <div><dt>Publikacja</dt><dd>{{ s.published_at|czas }}</dd></div>
+                <div><dt>Wykrycie</dt><dd>{{ s.created_at|czas }}</dd></div>
+                {% if s.delivery_at %}<div><dt>Ostatnia próba</dt><dd>{{ s.delivery_at|czas }}</dd></div>{% endif %}
+                <div><dt>Próby wysyłki</dt><dd>{{ s.attempts }}</dd></div>
+              </dl>
+              {% if s.status == 'unknown' %}
+                <p class="warning">Sprawdź folder Wysłane w Gmailu i rozmowę w Docie.</p>
+              {% endif %}
+              {% if s.error %}<p class="hint">{{ explanation(s.error) }}</p>{% endif %}
+              {% if s.url and s.url.startswith('https://') %}
+                <a class="text-btn" href="{{ s.url }}" rel="noreferrer" target="_blank">
+                  Otwórz wpis {{ icon('external') }}
+                </a>
+              {% endif %}
+            </div>
+          </details>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="empty">{{ icon('signal') }}<div><strong>Nie ma jeszcze sygnałów</strong>
+        <p>Po pierwszym odczycie pojawią się tu nowe i zmienione wpisy.</p></div>
+      </div>
+    {% endif %}
+  </section>
+{% endmacro %}
