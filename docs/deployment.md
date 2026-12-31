@@ -50,6 +50,15 @@ inventory. From the approved device, check the exact SHA at `/healthz`,
 then open the owner dashboard in Chrome. Localhost probes do not exercise
 the remote policy or browser login.
 
+Keep Uvicorn on the private Unix socket with proxy header processing off.
+Serve sends `Host: localhost` to this upstream. The application requires one
+`X-Forwarded-Host` matching the configured authority including its port,
+`X-Forwarded-Proto: https` and the exact `Tailscale-User-Login`. It rejects
+Funnel requests. Only a direct GET of `/healthz` on that socket without
+forwarding or Tailscale headers can omit the owner identity. If the socket
+probe works but the dashboard returns 403, check the service runtime
+directory, Serve route, configured origin and owner without logging headers.
+
 ## Deploy and verify
 
 From the staging directory, set `SHA` to the verified 40-character lowercase

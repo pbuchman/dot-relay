@@ -10,18 +10,29 @@ COOKIE = "__Host-relay-csrf"
 
 
 def authorized(request, origin, demo):
-    if request.url.path == "/healthz" and request.headers.getlist("host") == ["localhost"]:
-        return request.method == "GET"
     target = urlsplit(origin)
-    if request.headers.getlist("host") != [target.netloc] or not target.netloc:
-        return False
+    headers = request.headers
     if demo:
-        return (target.hostname == "127.0.0.1" and request.client is not None
+        return (headers.getlist("host") == [target.netloc]
+                and target.hostname == "127.0.0.1" and request.client is not None
                 and request.client.host == "127.0.0.1" and request.method == "GET"
                 and not request.url.path.startswith("/auth/"))
+
+    # Uvicorn with proxy headers off reports the Unix listener as (path, None).
+    # Serve rewrites Host to localhost and puts the HTTPS authority in X-Forwarded-Host.
+    runtime = os.getenv("XDG_RUNTIME_DIR", "")
+    if (not runtime or request.client is not None
+            or request.scope.get("server") != (f"{runtime}/dot-relay/web.sock", None)
+            or headers.getlist("host") != ["localhost"] or "tailscale-funnel-request" in headers):
+        return False
+    if (request.scope["path"] == "/healthz" and request.method == "GET"
+            and not any(k.startswith(("x-forwarded-", "tailscale-")) for k in headers)):
+        return True
     owner = os.getenv("DOT_RELAY_OWNER", "")
-    return (target.scheme == "https" and bool(owner)
-            and request.headers.getlist("tailscale-user-login") == [owner])
+    return (target.scheme == "https" and bool(target.netloc) and bool(owner)
+            and headers.getlist("x-forwarded-proto") == ["https"]
+            and headers.getlist("x-forwarded-host") == [target.netloc]
+            and headers.getlist("tailscale-user-login") == [owner])
 
 
 def private_app():
