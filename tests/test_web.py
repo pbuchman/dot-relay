@@ -10,13 +10,20 @@ from app import config, database, delivery
 from app.main import app
 from app.modules.tibo import URL
 
-ORIGIN = "https://relay.example.org"
+ORIGIN = "https://relay.example.org:9443"
 OWNER = "owner@example.org"
 SENDER = "sender@example.org"
 RECIPIENT = "relay-test" + "@dotmail.com"
 CSRF_COOKIE = "__Host-relay-csrf"
 OAUTH_COOKIE = "__Host-relay-google"
-ACCESS = {"tailscale-user-login": OWNER}
+ACCESS = {"host": "localhost", "x-forwarded-host": urlsplit(ORIGIN).netloc,
+          "x-forwarded-proto": "https", "tailscale-user-login": OWNER}
+
+
+async def unix_app(scope, receive, send):
+    if scope["type"] == "http":
+        scope = {**scope, "client": None, "server": ("/run/test/dot-relay/web.sock", None)}
+    await app(scope, receive, send)
 
 
 @pytest.fixture
@@ -27,6 +34,7 @@ def relay(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "CONFIG_DIR", settings)
     monkeypatch.setattr(delivery, "CONFIG_DIR", settings)
     monkeypatch.delenv("DOT_RELAY_DEMO", raising=False)
+    monkeypatch.setenv("XDG_RUNTIME_DIR", "/run/test")
     monkeypatch.setenv("DOT_RELAY_ORIGIN", ORIGIN)
     monkeypatch.setenv("DOT_RELAY_OWNER", OWNER)
     monkeypatch.setenv("DOT_RELAY_SENDER", SENDER)
@@ -71,7 +79,7 @@ def relay(monkeypatch, tmp_path):
     monkeypatch.setattr(
         delivery.id_token, "verify_oauth2_token", lambda *_args, **_kwargs: identity
     )
-    with TestClient(app, base_url=ORIGIN, headers=ACCESS, follow_redirects=False) as client:
+    with TestClient(unix_app, base_url=ORIGIN, headers=ACCESS, follow_redirects=False) as client:
         yield client, provider_calls, identity
 
 
@@ -88,12 +96,39 @@ def assert_result(response, path):
     return parse_qs(location.query)["result"][0]
 
 
+def test_only_private_unix_probes_can_skip_serve_identity(relay, monkeypatch):
+    client, _, _ = relay
+    with TestClient(unix_app, base_url="http://localhost") as probe:
+        assert probe.get("/healthz").status_code == 200
+        assert probe.post("/healthz").status_code == 403
+        assert probe.get("/").status_code == 403
+        assert probe.get("/healthz", headers={"x-forwarded-proto": "https"}).status_code == 403
+        assert probe.get("/healthz", headers={"tailscale-funnel-request": ""}).status_code == 403
+    with TestClient(app, base_url=ORIGIN, headers=ACCESS) as tcp:
+        assert tcp.get("/").status_code == 403
+        assert tcp.get("/healthz").status_code == 403
+    assert client.get("/healthz").status_code == 200
+    monkeypatch.setenv("XDG_RUNTIME_DIR", "/run/other")
+    assert client.get("/").status_code == 403
+
+
+@pytest.mark.parametrize("key", list(ACCESS))
+def test_serve_headers_must_be_present_and_unique(relay, key):
+    client, _, _ = relay
+    del client.headers[key]
+    assert client.get("/").status_code == 403
+    assert client.get("/", headers=[(key, ACCESS[key])] * 2).status_code == 403
+
+
 def test_owner_host_and_csrf_boundary(relay):
     client, provider_calls, _ = relay
     with TestClient(app, base_url=ORIGIN) as no_identity:
         assert no_identity.get("/").status_code == 403
     assert client.get("/", headers={"tailscale-user-login": "other@example.org"}).status_code == 403
     assert client.get("/", headers={"host": "other.example.org"}).status_code == 403
+    assert client.get("/", headers={"x-forwarded-host": "relay.example.org"}).status_code == 403
+    assert client.get("/", headers={"x-forwarded-proto": "http"}).status_code == 403
+    assert client.get("/", headers={"tailscale-funnel-request": "true"}).status_code == 403
     assert client.get("/", headers=[
         ("tailscale-user-login", OWNER), ("tailscale-user-login", "other@example.org"),
     ]).status_code == 403
@@ -164,7 +199,7 @@ def test_oauth_callback_requires_initiating_browser_and_does_not_replay(relay):
     ))
     params = {"code": "fixture-callback-code", "state": query["state"][0]}
 
-    with TestClient(app, base_url=ORIGIN, headers=ACCESS, follow_redirects=False) as other:
+    with TestClient(unix_app, base_url=ORIGIN, headers=ACCESS, follow_redirects=False) as other:
         assert assert_result(other.get("/auth/callback", params=params), "/settings") == "oauth"
     assert provider_calls == []
     assert not delivery.status()["connected"]
