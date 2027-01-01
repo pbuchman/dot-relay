@@ -148,3 +148,10 @@ Verify the result independently as described above. For an authorized return,
 select a previously installed, compatible ancestor of main and run
 `python3 scripts/deploy.py --host "$HOST" --repo "$REPO" --sha "$PREVIOUS_SHA" --rollback`.
 The same CI and archive checks apply.
+
+The original release tags `v1.0.0` and `v1.0.1` retain the exact commits
+used to build their archives. After the author email migration, these
+commits are outside the new `main` history. The Mac launcher rejects them
+for rollback. Keep the original artifacts intact. For an approved recovery
+to an installed version, follow [Recover](#recover) on the host after
+checking the original release receipt and schema compatibility.

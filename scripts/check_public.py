@@ -1,5 +1,4 @@
 """Check the index, reachable Git objects and local Markdown links before sharing."""
-import os
 import re
 import subprocess
 from pathlib import Path
@@ -8,11 +7,12 @@ from urllib.parse import unquote
 def git(*args):
     return subprocess.check_output(["git", *args])
 
-banned = re.compile(rb"(?i)(?:[\w.+-]+@(?!(?:users\.noreply\.github\.com|example\.(?:org|com|net)|[\w.-]+\.(?:invalid|test))\b)[\w-]+(?:\.[\w-]+)+\b|(?-i:/Users/)[^ /\n]+/|\btail[a-f0-9]{5,}\.ts\.net|\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+|-----BEGIN [A-Z ]*PRIVATE KEY|\b(?:ghp_|github_pat_|AIza|GOCSPX-|ya29\.|1//)[\w.-]{16,})")
+email = re.compile(rb"(?i)[\w.+-]+@(?!(?:users\.noreply\.github\.com|example\.(?:org|com|net)|[\w.-]+\.(?:invalid|test))(?![\w-]|\.[\w-]))[\w-]+(?:\.[\w-]+)+\b")
+banned = re.compile(rb"(?i)(?:(?-i:/Users/)[^ /\n]+/|\btail[a-f0-9]{5,}\.ts\.net|\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+|-----BEGIN [A-Z ]*PRIVATE KEY|\b(?:ghp_|github_pat_|AIza|GOCSPX-|ya29\.|1//)[\w.-]{16,})")
 unsafe = re.compile(r"(?i)(?:^|/)(?:\.env|\.venv|__pycache__|.*\.(?:env|pem|key|db|log|sqlite\d*|p12|pfx)|.*(?:token|secret|oauth).*\.json)(?:$|/)")
 
-def check(label, data):
-    if b"\0" not in data and banned.search(data):
+def check(label, data, *, identity=False):
+    if b"\0" not in data and (banned.search(data) or (not identity and email.search(data))):
         raise SystemExit(f"Review private data in {label}")
 
 seen = set()
@@ -29,23 +29,15 @@ for row in git("ls-files", "-s").decode().splitlines():
     inspect(info.split()[1], path)
 
 if git("rev-list", "--all"):
-    # GitHub assigns its synthetic, unmerged PR test commit an account email.
-    # This object is never published on a branch. Check both parents and all
-    # branch commits. Keep checking the entire merged file tree below.
-    synthetic = None
-    if os.getenv("GITHUB_EVENT_NAME") == "pull_request":
-        head = git("rev-parse", "HEAD").decode().strip()
-        parents = git("show", "-s", "--format=%P", head).decode().split()
-        if (head == os.getenv("GITHUB_SHA") and len(parents) == 2
-                and git("show", "-s", "--format=%s", head).decode().strip()
-                == f"Merge {parents[1]} into {parents[0]}"):
-            synthetic = head.encode()
-    fields = git("log", "--all", "-z", "--format=%H%x00%an <%ae> %cn <%ce> %B").split(b"\0")
+    # Permit contact addresses only in Git's author and committer fields.
+    # Scan every message, including the temporary merge used for PR checks.
+    fields = git("log", "--all", "-z", "--format=%ae%x00%ce%x00%an%n%cn%n%B").split(b"\0")
     if fields.pop() != b"":
         raise SystemExit("Cannot read Git history")
-    for oid, record in zip(fields[::2], fields[1::2], strict=True):
-        if oid != synthetic:
-            check("commit metadata", record.replace(b"GitHub <noreply" b"@github.com>", b"GitHub"))
+    for author, committer, text in zip(fields[::3], fields[1::3], fields[2::3], strict=True):
+        check("commit metadata", author, identity=True)
+        check("commit metadata", committer, identity=True)
+        check("commit metadata", text)
     for row in git("rev-list", "--objects", "--all").decode().splitlines():
         oid, _, path = row.partition(" ")
         if path and oid not in seen and git("cat-file", "-t", oid).strip() == b"blob":
