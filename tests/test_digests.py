@@ -8,7 +8,7 @@ import pytest
 from app import config, database, delivery, digests, health, scheduler, signals
 from app.modules import netdata, tibo
 
-DISK = dict(name="disk", chart="demo.one", status="WARNING", summary="Dysk", changed_at=1780000000)
+DISK = dict(name="disk", chart="demo.one", status="WARNING", summary="Disk", changed_at=1780000000)
 OTHER = dict(DISK, chart="demo.two")
 
 
@@ -47,6 +47,7 @@ def test_first_repeat_outage_empty_and_reopening(relay):
     assert (first["count"], first["new_count"]) == (2, 1)
     item, action, version = relay.send.call_args.args
     assert (action, version, item["external_id"]) == ("DIGEST", "first", f"netdata-{first['id']}")
+    assert item["title"] == "Netdata · Open alerts: 2"
     assert digests.decode(item["content"])["previous_at"] is None
     database.init()
     assert len(read(relay, 21599)) == 1

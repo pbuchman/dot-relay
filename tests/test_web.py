@@ -124,7 +124,9 @@ def test_owner_host_and_csrf_boundary(relay):
     client, provider_calls, _ = relay
     with TestClient(app, base_url=ORIGIN) as no_identity:
         assert no_identity.get("/").status_code == 403
-    assert client.get("/", headers={"tailscale-user-login": "other@example.org"}).status_code == 403
+    forbidden = client.get("/", headers={"tailscale-user-login": "other@example.org"})
+    assert forbidden.status_code == 403
+    assert forbidden.text == "Access denied."
     assert client.get("/", headers={"host": "other.example.org"}).status_code == 403
     assert client.get("/", headers={"x-forwarded-host": "relay.example.org"}).status_code == 403
     assert client.get("/", headers={"x-forwarded-proto": "http"}).status_code == 403
@@ -135,6 +137,9 @@ def test_owner_host_and_csrf_boundary(relay):
 
     dashboard = client.get("/")
     assert dashboard.status_code == 200
+    assert '<html lang="en">' in dashboard.text
+    assert 'aria-label="Main navigation"' in dashboard.text
+    assert 'aria-label="Source filter"' in dashboard.text
     assert dashboard.headers["cache-control"] == "private, no-store"
     cookie = dashboard.headers["set-cookie"]
     assert all(value in cookie for value in (CSRF_COOKIE, "HttpOnly", "Secure", "SameSite=strict"))
@@ -159,6 +164,7 @@ def test_schedule_check_and_toggle_persist_through_public_routes(relay):
         "fast_start": "22:00", "fast_end": "01:00", "fast_start2": "08:00", "fast_end2": "09:00",
     }
     saved = assert_result(post(client, route, **settings), "/modules/tibo")
+    assert "Schedule saved." in client.get(route.removesuffix("/settings"), params={"result": saved}).text
     row = database.get_module("tibo")
     assert row["interval_minutes"] == 9
     assert row["fast_interval_minutes"] == 2
@@ -256,10 +262,10 @@ def test_netdata_fixed_source_and_single_interval(relay):
     client, calls, _ = relay
     path = "/modules/netdata"
     form = client.get(path).text
-    assert "Częstsze odczyty" not in form and 'name="fast_' not in form
+    assert "More frequent checks" not in form and 'name="fast_' not in form
     assert 'value="360"' in form
     assert re.search(r'<input type="url"[^>]+readonly', form)
-    assert "Częstsze odczyty" in client.get("/modules/tibo").text
+    assert "More frequent checks" in client.get("/modules/tibo").text
     data = {"url": netdata.URL, "interval_minutes": "420", "enabled": "on"}
     for invalid in [{"fast_start": "10:00"}, {"fast_interval_minutes": "1"},
                     {"url": "https://example.invalid"}, {"interval_minutes": "0"},
@@ -284,19 +290,23 @@ def test_netdata_report_history_and_dashboard_filters(relay, monkeypatch):
                  status="CRITICAL", changed_at=clock[0] - 60)
     with database.connection(write=True) as db:
         db.execute("""INSERT INTO signals(slug,source_id,title,body,url,published_at,
-                      created_at,action,status) VALUES('tibo','1','Fikcyjny wpis','Demo',
+                      created_at,action,status) VALUES('tibo','1','Fictional post','Demo',
                       'https://example.invalid','2030-01-01T01:00:00Z',?,'NEW','accepted')""",
                    (clock[0] - 1,))
     monkeypatch.setattr(netdata, "collect", lambda _: [alert])
     scheduler._poll("netdata", netdata, 10)
+    with database.connection(write=True) as db:
+        db.execute("UPDATE signals SET title='Legacy title' WHERE action='DIGEST'")
     dashboard = client.get("/").text
-    assert "Krytyczne · 1" in dashboard and "Fikcyjny wpis" in dashboard
-    assert "Fikcyjny wpis" not in client.get("/?source=netdata").text
+    assert "Critical · 1" in dashboard and "Fictional post" in dashboard
+    assert "Netdata · Open alerts: 1" in dashboard and "Legacy title" not in dashboard
+    assert "Fictional post" not in client.get("/?source=netdata").text
     assert "db_lag" not in client.get("/?source=tibo").text
     report = client.get("/modules/netdata").text
-    assert "db_lag" in report and "Treść raportu do Dota" in report
+    assert "Netdata · Open alerts: 1" in report and "Legacy title" not in report
+    assert "db_lag" in report and "Email preview" in report
     assert "&lt;script&gt;demo&lt;/script&gt;" in report and "<script>demo" not in report
-    assert "Ostatnia zmiana stanu" in report
+    assert "Last status change 2030-03-17 18:45:40" in report
 
     def fail(_):
         raise ValueError("private source error")
@@ -305,12 +315,12 @@ def test_netdata_report_history_and_dashboard_filters(relay, monkeypatch):
     monkeypatch.setattr(netdata, "collect", fail)
     scheduler._poll("netdata", netdata, 10)
     failed = client.get("/").text
-    assert "Ostatnie poprawne dane" in failed and "private source error" not in failed
-    assert "Zobacz raport" not in failed
+    assert "Last successful check" in failed and "private source error" not in failed
+    assert "View report" not in failed
     clock[0] += 360 * 60
     monkeypatch.setattr(netdata, "collect", lambda _: [])
     scheduler._poll("netdata", netdata, 10)
     empty = client.get("/").text
-    assert "Brak alertów · Bez wysyłki" in empty and "Zobacz raport" not in empty
+    assert "No alerts · No mail sent" in empty and "View report" not in empty
     assert "db_lag" in client.get("/modules/netdata").text
     assert calls == []

@@ -6,11 +6,11 @@ from zoneinfo import ZoneInfo
 
 ZONE = ZoneInfo("Europe/Warsaw")
 CHANGES = {
-    "initial": "pierwszy odczyt",
-    "new": "nowy",
-    "ongoing": "nadal aktywny",
-    "escalated": "wzrost do krytycznego",
-    "deescalated": "spadek do ostrzeżenia",
+    "initial": "first read",
+    "new": "new",
+    "ongoing": "still active",
+    "escalated": "escalated to critical",
+    "deescalated": "de-escalated to warning",
 }
 
 
@@ -41,28 +41,31 @@ def decode(body):
     return json.loads(body)
 
 
+def title(count):
+    return f"Netdata · Open alerts: {count}"
+
+
 def _time(stamp):
-    return datetime.fromtimestamp(stamp, ZONE).strftime("%d.%m.%Y %H:%M %Z")
+    return datetime.fromtimestamp(stamp, ZONE).strftime("%Y-%m-%d %H:%M %Z")
 
 
-def preview(body):
-    report = decode(body)
-    lines = [f"Otwarte alerty: {len(report['alerts'])}. Krytyczne: {report['critical']}. "
-             f"Ostrzeżenia: {report['warning']}."]
+def preview(report):
+    lines = [f"Open alerts: {len(report['alerts'])}. Critical: {report['critical']}. "
+             f"Warnings: {report['warning']}."]
     if report["previous_at"] is not None:
-        lines.append(f"Poprzedni udany odczyt: {_time(report['previous_at'])}. "
-                     f"Rozwiązane: {len(report['resolved'])}.")
+        lines.append(f"Previous successful read: {_time(report['previous_at'])}. "
+                     f"Resolved: {len(report['resolved'])}.")
     remaining = len(report["alerts"]) + len(report["resolved"])
     length = sum(len(line) + 1 for line in lines)
     for group in ("alerts", "resolved"):
         for alert in report[group]:
-            state = "rozwiązany" if group == "resolved" else CHANGES[alert["change"]]
+            state = "resolved" if group == "resolved" else CHANGES[alert["change"]]
             line = (f"{alert['status']} · {state} · {alert['summary']} "
                     f"({alert['chart']} / {alert['name']})")
             if group == "alerts" and alert["changed_at"]:
-                line += f" · ostatnia zmiana stanu: {_time(alert['changed_at'])}"
+                line += f" · last status change: {_time(alert['changed_at'])}"
             if length + len(line) + 1 > 7900:
-                lines.append(f"Pominięte opisy: {remaining}. Pełna lista w panelu Dot Relay.")
+                lines.append(f"Omitted descriptions: {remaining}. Full list in the Dot Relay panel.")
                 return "\n".join(lines)
             lines.append(line)
             length += len(line) + 1

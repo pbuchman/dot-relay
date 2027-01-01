@@ -66,7 +66,7 @@ def record_digest(db, run, items, timestamp, version):
                          (f"netdata-{last['id']}",)).fetchone()
         previous = digests.decode(row["body"])["alerts"]
     item = {
-        "title": f"Netdata · otwarte alerty: {len(items)}",
+        "title": digests.title(len(items)),
         "url": MODULES["netdata"].URL,
         "published_at": datetime.fromtimestamp(timestamp, UTC).isoformat(),
         "content": digests.build(items, previous, last["finished_at"] if last else None),

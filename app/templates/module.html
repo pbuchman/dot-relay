@@ -4,93 +4,93 @@
 {% set m = module %}
 {% block title %}{{ m.name }}{% endblock %}
 {% block content %}
-  <a class="text-btn" href="/">{{ icon('back') }}Przegląd</a>
+  <a class="text-btn" href="/">{{ icon('back') }}Overview</a>
   <div class="heading">
     <div class="row"><h1>{{ m.name }}</h1>{{ module_state(m) }}</div>
     {% if m.enabled %}{{ check_now(m, csrf) }}{% endif %}
   </div>
   {% if m.last_error %}<p class="banner error" role="alert">{{ icon('warning') }}{{ explanation(m.last_error) }}
-    {% if m.slug == 'netdata' and m.last_success_at %}Ostatnie poprawne dane pochodzą z {{ m.last_success_at|czas }} ({{ m.last_success_at|ago }}).{% endif %}
+    {% if m.slug == 'netdata' and m.last_success_at %}Last successful check · {{ m.last_success_at|local_time }} ({{ m.last_success_at|ago }}).{% endif %}
   </p>{% endif %}
   <div class="columns balanced">
     <form class="panel source" id="schedule" method="post" action="/modules/{{ m.slug }}/settings">
       {{ token(csrf) }}
-      <h2>Harmonogram</h2>
-      {{ switch('enabled', 'Monitoruj źródło', m.enabled) }}
-      <p class="hint">Wstrzymanie odczytów pomija też oczekujące wiadomości.</p>
-      <label>Adres źródła
+      <h2>Schedule</h2>
+      {{ switch('enabled', 'Monitor source', m.enabled) }}
+      <p class="hint">Pausing checks also skips queued messages.</p>
+      <label>Source URL
         <input type="url" required name="url" value="{{ m.url }}" aria-describedby="url-hint"
                {% if m.slug == 'netdata' %}readonly{% endif %}>
       </label>
       <p id="url-hint" class="hint">
-        {% if m.slug == 'tibo' %}Dla @thsottiaux obsługiwany jest tylko kanał Codex Reset.
-        {% elif m.slug == 'netdata' %}Lokalny agent Netdata na tym serwerze.
-        {% else %}Użyj adresu obsługiwanego przez ten moduł.{% endif %}
+        {% if m.slug == 'tibo' %}The only supported feed for @thsottiaux is Codex Reset.
+        {% elif m.slug == 'netdata' %}Local Netdata Agent on this server.
+        {% else %}Use a URL supported by this module.{% endif %}
       </p>
-      <label class="inline">Odstęp w minutach
+      <label class="inline">Interval in minutes
         <input type="number" inputmode="numeric" name="interval_minutes" min="1" max="1440"
                value="{{ m.interval_minutes }}" required>
       </label>
       {% if m.slug == 'netdata' %}
-      <p class="hint">Raport powstaje tylko przy otwartych alertach. „Sprawdź teraz” też może wysłać raport i przesuwa kolejny odczyt.</p>
+      <p class="hint">Checks generate a report when alerts are open. <strong>Check now</strong> can send a report and reschedules the next check.</p>
       {% else %}
       <details class="windows" {% if m.fast_start or m.fast_start2 %}open{% endif %}>
-        <summary>Częstsze odczyty
-          {{ badge('Włączone', 'good') if m.fast_start or m.fast_start2 else badge('Wyłączone') }}
+        <summary>More frequent checks
+          {{ badge('Enabled', 'good') if m.fast_start or m.fast_start2 else badge('Disabled') }}
           {{ icon('expand') }}
         </summary>
-        <p class="hint">Ustaw do dwóch przedziałów dziennie według czasu w Warszawie.
-          Przedział może obejmować północ. Wyczyść obie godziny, aby go wyłączyć.</p>
+        <p class="hint">Set up to two daily windows in Warsaw time.
+          A window can cross midnight. Clear both times to disable it.</p>
         {% for suffix in ['', '2'] %}
           <fieldset>
-            <legend>Przedział {{ loop.index }}</legend>
+            <legend>Window {{ loop.index }}</legend>
             <div class="pair">
-              <label>Od<input type="time" name="fast_start{{ suffix }}" value="{{ m['fast_start' ~ suffix] }}"></label>
-              <label>Do<input type="time" name="fast_end{{ suffix }}" value="{{ m['fast_end' ~ suffix] }}"></label>
+              <label>Start<input type="time" name="fast_start{{ suffix }}" value="{{ m['fast_start' ~ suffix] }}"></label>
+              <label>End<input type="time" name="fast_end{{ suffix }}" value="{{ m['fast_end' ~ suffix] }}"></label>
             </div>
           </fieldset>
         {% endfor %}
-        <label class="inline">Krótszy odstęp w minutach
+        <label class="inline">Shorter interval in minutes
           <input type="number" name="fast_interval_minutes" inputmode="numeric" min="1" max="1440"
                  value="{{ m.fast_interval_minutes }}" required>
         </label>
       </details>
       {% endif %}
-      <button class="filled" type="submit">{{ icon('check') }}Zapisz harmonogram</button>
+      <button class="filled" type="submit">{{ icon('check') }}Save schedule</button>
     </form>
     <section class="panel" id="runs">
-      <h2>Historia odczytów</h2>
+      <h2>Check history</h2>
       <dl class="facts">
-        <div><dt>Ostatni udany</dt><dd>{{ m.last_success_at|czas if m.last_success_at else 'Brak' }}</dd></div>
-        <div><dt>Następny</dt><dd>{{ m.next_check_at|czas if m.enabled else 'Wstrzymano' }}</dd></div>
+        <div><dt>Last successful check</dt><dd>{{ m.last_success_at|local_time if m.last_success_at else 'None' }}</dd></div>
+        <div><dt>Next check</dt><dd>{{ m.next_check_at|local_time if m.enabled else 'Paused' }}</dd></div>
       </dl>
       {% if runs and runs[0].gap %}
-        <p class="warning">{% if m.slug == 'netdata' %}Po przerwie widać tylko alerty aktywne w chwili odczytu.
-        {% else %}Po dłuższej przerwie źródło może już nie zawierać części wpisów.{% endif %}</p>
+        <p class="warning">{% if m.slug == 'netdata' %}After a gap, the report shows alerts that are active at the time of the check.
+        {% else %}After a long gap, some posts may have dropped out of the source feed.{% endif %}</p>
       {% endif %}
       {% if m.retry_after_at and m.next_check_at == m.retry_after_at %}
-        <p class="warning">Źródło ograniczyło częstotliwość odczytów.</p>
+        <p class="warning">The source has limited the check frequency.</p>
       {% endif %}
-      {% if not runs %}<p class="hint">Tu zobaczysz wynik pierwszego odczytu.</p>{% endif %}
+      {% if not runs %}<p class="hint">The first check will appear here.</p>{% endif %}
       <div class="rows">
         {% for run in runs %}
           <details class="run{% if m.slug == 'netdata' %} net-run{% endif %}" {% if loop.first and run.error %}open{% endif %}>
             <summary>
-              <span>{{ run.started_at|czas }}</span>
+              <span>{{ run.started_at|local_time }}</span>
               {% if m.slug == 'netdata' and run.status == 'ok' %}
-                <span>{% if run.count %}Otwarte alerty · {{ run.count }}
+                <span>{% if run.count %}Open alerts · {{ run.count }}
                   {% if run.report %}{{ delivery(run.report.status) }}{% endif %}
-                {% else %}Brak alertów · Bez wysyłki{% endif %}</span>
-              {% elif run.status == 'ok' %}{{ badge('Udany', 'good') }}
-              {% elif run.status == 'running' %}{{ badge('W toku', 'wait') }}
-              {% elif run.status == 'skipped' %}{{ badge('Pominięto') }}
-              {% else %}{{ badge('Błąd', 'error') }}{% endif %}
+                {% else %}No alerts · No mail sent{% endif %}</span>
+              {% elif run.status == 'ok' %}{{ badge('Succeeded', 'good') }}
+              {% elif run.status == 'running' %}{{ badge('In progress', 'wait') }}
+              {% elif run.status == 'skipped' %}{{ badge('Skipped') }}
+              {% else %}{{ badge('Error', 'error') }}{% endif %}
               {{ icon('expand') }}
             </summary>
             <div class="detail">
-              {% if run.finished_at %}<p>Koniec · {{ run.finished_at|czas }}</p>{% endif %}
-              {% if run.report %}<p>ID raportu · {{ run.report.source_id }}</p>
-              {% elif m.slug != 'netdata' and run.status == 'ok' %}<p>Wpisy · {{ run.count }} &nbsp; Nowe sygnały · {{ run.new_count }}</p>{% endif %}
+              {% if run.finished_at %}<p>Finished · {{ run.finished_at|local_time }}</p>{% endif %}
+              {% if run.report %}<p>Report ID · {{ run.report.source_id }}</p>
+              {% elif m.slug != 'netdata' and run.status == 'ok' %}<p>Posts · {{ run.count }} &nbsp; New signals · {{ run.new_count }}</p>{% endif %}
               {% if run.error %}<p class="warning">{{ explanation(run.error) }}</p>{% endif %}
             </div>
           </details>

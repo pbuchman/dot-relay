@@ -19,7 +19,7 @@ function renderTime() {
     const mm = pad(Math.floor(left / 60) % 60);
     const ss = pad(left % 60);
     const prefix = left >= 3600 ? Math.floor(left / 3600) + ":" : "";
-    dial.querySelector("strong").textContent = left ? prefix + mm + ":" + ss : "Termin minął";
+    dial.querySelector("strong").textContent = left ? prefix + mm + ":" + ss : "Due";
     dial.classList.toggle("due", !left);
     const fraction = Math.min(1, left / Math.max(1, due - start));
     dial.querySelector(".progress").setAttribute("stroke-dasharray", (fraction * 100) + " 100");
@@ -45,11 +45,11 @@ if (copy) {
     const status = document.getElementById("copy-status");
     try {
       await navigator.clipboard.writeText(source.value);
-      status.textContent = "Skopiowano";
+      status.textContent = "Copied";
     } catch {
       source.focus();
       source.select();
-      status.textContent = "Skopiuj zaznaczoną instrukcję ręcznie.";
+      status.textContent = "Copy the selected instructions manually.";
     }
   });
 }
@@ -67,7 +67,7 @@ if (schedule?.querySelector(".windows")) {
       end.required = !!start.value;
       active ||= !!start.value || !!end.value;
       end.setCustomValidity(start.value && start.value === end.value
-        ? "Wybierz inną godzinę końca przedziału." : "");
+        ? "Choose an end time different from the start time." : "");
     }
     const fast = inputs.fast_interval_minutes;
     const normal = inputs.interval_minutes;
@@ -75,7 +75,7 @@ if (schedule?.querySelector(".windows")) {
       fast.value = normal.value;
     }
     fast.setCustomValidity(fast.valueAsNumber > normal.valueAsNumber
-      ? "Odstęp w przedziale nie może być dłuższy od standardowego." : "");
+      ? "The shorter interval must be no longer than the standard interval." : "");
   }
   schedule.addEventListener("input", validateSchedule);
   windows.addEventListener("invalid", () => windows.open = true, true);

@@ -29,7 +29,7 @@ def validate_url(url):
 def source_line(signal):
     if not validate_url(signal["url"]) or not re.fullmatch(r"netdata-[1-9][0-9]*", signal["external_id"]):
         raise ValueError("Unexpected Netdata report")
-    return "Źródło: lokalny agent Netdata."
+    return "Source: local Netdata Agent."
 
 
 def _text(value, *, identifier=False):
@@ -39,9 +39,9 @@ def _text(value, *, identifier=False):
     # Mask an entire endpoint, including its path and query. Keep two-part
     # chart IDs such as system.cpu unless they carry an address marker.
     if _CREDENTIAL.search(clean):
-        clean = "[ukryto]"
+        clean = "[redacted]"
     else:
-        clean = " ".join("[adres]" if _ENDPOINT.search(word) else word for word in clean.split())
+        clean = " ".join("[address]" if _ENDPOINT.search(word) else word for word in clean.split())
     if not clean:
         raise ValueError("Invalid Netdata text")
     if identifier and (clean != value or len(clean) > 160):

@@ -84,8 +84,8 @@ def test_redaction_does_not_merge_instances():
 def test_endpoints_and_credentials_are_hidden_in_all_fields(private):
     row = alarm(name=private, chart=private, summary=f"Failed {private}")
     one = fetch({"status": True, "alarms": {"a": row}})[0]
-    assert one["summary"] in ("Failed [adres]", "[ukryto]")
-    assert one["chart"].startswith(("[adres]~", "[ukryto]~"))
+    assert one["summary"] in ("Failed [address]", "[redacted]")
+    assert one["chart"].startswith(("[address]~", "[redacted]~"))
     assert one["name"] == one["chart"]
     assert fetch({"status": True, "alarms": {"a": row}}) == [one]
 
@@ -97,7 +97,7 @@ def test_chart_names_survive_redaction(chart):
 
 def test_fixed_target_and_attribution():
     signal = dict(external_id="netdata-1", url=netdata.URL)
-    assert netdata.source_line(signal) == "Źródło: lokalny agent Netdata."
+    assert netdata.source_line(signal) == "Source: local Netdata Agent."
     with patch.object(netdata.httpx, "Client") as client:
         for url in (netdata.URL + "?all", "http://example.invalid/"):
             with pytest.raises(ValueError):

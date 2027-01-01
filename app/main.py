@@ -24,25 +24,25 @@ app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 templates = Jinja2Templates(directory=BASE / "templates")
 
 NOTICES = {
-    "saved": "Harmonogram zapisany.",
-    "paused": "Odczyty wstrzymane.",
-    "resumed": "Odczyty wznowione.",
-    "duplicate": "Ten test już zlecono. Sprawdź zapisany wynik poniżej.",
-    "queued": "Odczyt zaplanowany na najbliższy dozwolony cykl.",
-    "mail": "Ustawienia wysyłki zapisane.",
-    "connected": "Połączono Gmail. Przed włączeniem wysyłki sprawdź wiadomość testową.",
-    "disconnected": "Odłączono Gmail i zatrzymano automatyczną wysyłkę.",
-    "accepted": "Gmail przyjął test. Sprawdź powiadomienie w rozmowie z Django.",
+    "saved": "Schedule saved.",
+    "paused": "Checks paused.",
+    "resumed": "Checks resumed.",
+    "duplicate": "This test has already been requested. Check the recorded result below.",
+    "queued": "Check scheduled for the next eligible cycle.",
+    "mail": "Mail settings saved.",
+    "connected": "Gmail connected. Verify receipt of a test message before enabling delivery.",
+    "disconnected": "Gmail disconnected and automatic delivery stopped.",
+    "accepted": "Gmail accepted the test. Check for the notification in the Django conversation.",
 }
 PROBLEMS = {
-    "schedule": "Nie zapisano zmian. Sprawdź adres źródła, odstępy i pary godzin.",
-    "unavailable": "Wznów odczyty przed zleceniem kontroli.",
-    "stale": "Ustawienia zostały zmienione. Sprawdź aktualne dane.",
-    "oauth": "Nie udało się potwierdzić konta. Sprawdź wybrane konto i ponów połączenie.",
-    "config": "Sprawdź połączenie Gmaila, adres Dota i wynik testu.",
-    "rejected": "Test odrzucony. Sprawdź połączenie i adres Dota.",
-    "retry": "Nie udało się połączyć z Gmailem. Spróbuj później.",
-    "unknown": "Wynik testu nieznany. Przed powtórzeniem sprawdź Wysłane w Gmailu.",
+    "schedule": "Could not save changes. Check the source URL, intervals, and time windows.",
+    "unavailable": "Resume checks before requesting one.",
+    "stale": "Settings have changed. Review the current values.",
+    "oauth": "Could not verify the account. Check which account you selected and try connecting again.",
+    "config": "Check the Gmail connection, Dot address, and test result.",
+    "rejected": "Test rejected. Check the connection and the Dot address.",
+    "retry": "Could not connect to Gmail. Try again later.",
+    "unknown": "Test outcome unknown. Check Gmail's Sent folder before retrying.",
 }
 
 
@@ -53,7 +53,7 @@ def local_time(value):
         stamp = datetime.fromisoformat(value)
     else:
         stamp = datetime.fromtimestamp(value, UTC)
-    return stamp.astimezone(database.ZONE).strftime("%d.%m.%Y, %H:%M:%S")
+    return stamp.astimezone(database.ZONE).strftime("%Y-%m-%d %H:%M:%S")
 
 
 def relative(value):
@@ -61,15 +61,16 @@ def relative(value):
         return "—"
     delta = int(value - database.now())
     if abs(delta) < 1:
-        return "teraz"
+        return "now"
     seconds = abs(delta)
     delay = f"{seconds // 60} min" if seconds >= 60 else f"{seconds} s"
-    return f"za {delay}" if delta > 0 else f"{delay} temu"
+    return f"in {delay}" if delta > 0 else f"{delay} ago"
 
 
-templates.env.filters.update(czas=local_time, ago=relative, digest=digests.decode,
+templates.env.filters.update(local_time=local_time, ago=relative, digest=digests.decode,
                              preview=digests.preview)
 templates.env.globals["alert_changes"] = digests.CHANGES
+templates.env.globals["digest_title"] = digests.title
 
 
 def render(request, page, **extra):
@@ -132,7 +133,7 @@ def settings(request: Request):
     prompt = (BASE.parent / "prompts/django.md").read_text()
     sender = delivery.status()["sender"] or os.environ.get("DOT_RELAY_SENDER", "")
     if sender:
-        prompt = f"Zatwierdzony nadawca Dot Relay to {sender}.\n\n" + prompt
+        prompt = f"The approved Dot Relay sender is {sender}.\n\n" + prompt
     return render(request, "settings", prompt=prompt, test_id="test-" + uuid4().hex)
 
 
@@ -213,8 +214,8 @@ def mail_action(action: str, form=Depends(form_data)):
                 return result("/settings", "duplicate")
             test = dict(module="tibo", external_id=test_id,
                         published_at=datetime.now(UTC).isoformat(),
-                        title="Test połączenia Dot Relay",
-                        content="Test syntetyczny. Nie potwierdza zmiany ani resetu limitów.",
+                        title="Dot Relay connection test",
+                        content="Synthetic test with no information about usage limit changes or resets.",
                         url="https://codex-reset.com/")
             return result("/settings", delivery.send(test, "TEST", version))
     except delivery.DeliveryError as exc:

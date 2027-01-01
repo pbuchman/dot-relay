@@ -36,6 +36,10 @@ read that run's full alert list from its signal. Classify new, ongoing,
 escalated, de-escalated and resolved instances. Resolved alerts appear in
 mail only alongside open alerts. The first read makes no historical claims.
 
+The panel and outgoing mail derive the English report title from the open
+alert count, including for older reports and pending retries. This leaves
+stored snapshots, report IDs and delivery records intact.
+
 ### Shared mail handling
 
 If the mail configuration cannot be read, the worker leaves existing pending entries untouched and stops submitting mail. After recovery, it checks the saved configuration version against the current one before sending. New signals detected during the outage are recorded as skipped with `mail_unavailable` because they have no verified recipient. A known authorization loss still disables delivery until the account is reconnected.

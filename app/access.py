@@ -42,7 +42,7 @@ def private_app():
     async def protect(request: Request, call_next):
         origin = os.getenv("DOT_RELAY_ORIGIN", "").rstrip("/")
         demo = os.getenv("DOT_RELAY_DEMO") == "1"
-        denied = PlainTextResponse("Brak dostępu.", 403)
+        denied = PlainTextResponse("Access denied.", 403)
         if not authorized(request, origin, demo):
             return denied
         csrf = request.cookies.get(COOKIE, "")

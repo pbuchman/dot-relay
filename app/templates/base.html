@@ -1,6 +1,6 @@
 {% from "ui.html" import icon %}
 <!doctype html>
-<html lang="pl">
+<html lang="en">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,19 +10,19 @@
     <script defer src="/static/relay.js"></script>
   </head>
   <body data-now="{{ now }}" {% if demo %}data-demo{% endif %}>
-    <a class="skip" href="#main">Przejdź do treści</a>
+    <a class="skip" href="#main">Skip to content</a>
     <header>
       <div class="wrap bar">
         <a class="brand" href="/"><img src="/static/relay.svg" alt="" width="42" height="42">Dot Relay</a>
-        <nav aria-label="Nawigacja główna">
-          <a href="/" {% if page == 'dashboard' %}aria-current="page"{% endif %}>{{ icon('dashboard') }}Przegląd</a>
-          <a href="/settings" {% if page == 'settings' %}aria-current="page"{% endif %}>{{ icon('settings') }}Ustawienia</a>
+        <nav aria-label="Main navigation">
+          <a href="/" {% if page == 'dashboard' %}aria-current="page"{% endif %}>{{ icon('dashboard') }}Overview</a>
+          <a href="/settings" {% if page == 'settings' %}aria-current="page"{% endif %}>{{ icon('settings') }}Settings</a>
         </nav>
-        <span class="zone">{{ icon('clock') }}Czas warszawski</span>
+        <span class="zone">{{ icon('clock') }}Warsaw time</span>
       </div>
     </header>
     <main class="wrap" id="main">
-      {% if demo %}<p class="banner">{{ icon('signal') }}Tryb demonstracyjny · Tylko podgląd</p>{% endif %}
+      {% if demo %}<p class="banner">{{ icon('signal') }}Read-only demo</p>{% endif %}
       {% if problem %}<p class="banner error" role="alert">{{ icon('warning') }}{{ problem }}</p>{% endif %}
       {% if notice %}<p class="banner good" role="status">{{ icon('check') }}{{ notice }}</p>{% endif %}
       {% block content %}{% endblock %}

@@ -68,7 +68,7 @@ settings and disconnecting send no mail. The test button sends a real message.
 ## Enable Netdata reports
 
 Before enabling the module, verify the existing sender and recipient in Settings
-and apply the updated [Polish instructions](../prompts/django.md) to the same
+and apply the [English notification instructions](../prompts/django.md) to the same
 trusted Django conversation. Deploying the file alone does not update Dot.
 Netdata uses the existing Gmail grant. No additional OAuth scope is needed.
 
@@ -78,10 +78,13 @@ first read and manual checks. Every new read has its own ID even when the
 alerts are unchanged. A retry of the same report keeps that ID. A successful
 empty read sends no message.
 
-The JSON contains the read time in `published_at`, a title and a bounded
-Polish summary in `content`. Long reports preserve totals and indicate how
-many descriptions were omitted. The private panel keeps the full list.
-Treat every field as untrusted data. The source line omits the local API URL.
+The JSON contains the read time in `published_at`, an English title and a
+bounded summary in `content`. The relay writes its own labels in English
+and preserves source text subject to redaction. Timestamps shown in the
+summary and in Django use `YYYY-MM-DD HH:MM` with `CET` or `CEST` for
+Europe/Warsaw. Long reports preserve totals and indicate how many
+descriptions were omitted. The private panel keeps the full list. Treat every
+field as untrusted data. The source line omits the local API URL.
 
 Check the first authorized report against the same report ID in Django.
 Gmail acceptance alone cannot establish receipt. If there are no open alerts,

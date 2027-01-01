@@ -31,6 +31,11 @@ These checks cannot classify every arbitrary label. Review what the local
 Agent puts in summaries and chart names before enabling outbound mail.
 Do not put credentials in labels. Raw payloads stay out of the database.
 
+The relay replaces endpoints with `[address]` and fields containing
+credentials with `[redacted]`. Older snapshots keep their original masks.
+If an identifier contains a mask from a previous language version, its first
+comparison after upgrade can show a resolution and a new alert.
+
 ## Add a source
 
 1. Implement a module under `app/modules/` and register it in `app/modules/__init__.py`. Export `NAME`, `URL`, `validate_url(url)` a synchronous `collect(config)` and `source_line(signal)`. This last function rechecks the ID and URL before returning a fixed attribution and canonical source URL for email. Reject mismatches. Keep all untrusted text in the JSON record.
