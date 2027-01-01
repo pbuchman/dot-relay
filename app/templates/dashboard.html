@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% set page = 'dashboard' %}
-{% from "ui.html" import icon, explanation, token, history, module_state, check_now, badge %}
+{% from "ui.html" import icon, explanation, token, history, module_state, check_now, badge, delivery %}
 {% block title %}Przegląd{% endblock %}
 {% block content %}
   <div class="heading">
@@ -8,7 +8,7 @@
       <h1>Monitorowanie</h1>
       <p class="hint">Ostatni cykl harmonogramu · {{ status.last_tick_at|czas if status.last_tick_at else 'Oczekiwanie na start' }}</p>
     </div>
-    <a class="outlined" href="/">{{ icon('refresh') }}Odśwież</a>
+    <a class="outlined" href="/{% if source %}?source={{ source }}{% endif %}">{{ icon('refresh') }}Odśwież</a>
   </div>
   {% if status.last_tick_at and now - status.last_tick_at > 180 %}
     <p class="banner error" role="alert">{{ icon('warning') }}Od ponad 3 minut nie było cyklu harmonogramu. Sprawdź usługę na serwerze.</p>
@@ -19,9 +19,8 @@
         <section class="panel source">
           <div class="monitor">
             <div>
-              {{ module_state(m) }}
-              <h2><a href="/modules/{{ m.slug }}">{{ m.name }}</a></h2>
-              <p class="hint">{{ m.url|replace('https://', '') }}</p>
+              <div class="row"><h2><a href="/modules/{{ m.slug }}">{{ m.name }}</a></h2>{{ module_state(m) }}</div>
+              <p class="hint">{{ 'Lokalny agent Netdata' if m.slug == 'netdata' else m.url|replace('https://', '') }}</p>
             </div>
             {% if m.enabled and m.next_check_at %}
               <div class="dial" data-due="{{ m.next_check_at }}" data-start="{{ m.last_check_at or 0 }}">
@@ -29,7 +28,7 @@
                   <circle cx="60" cy="60" r="55"/>
                   <circle class="progress" cx="60" cy="60" r="55" pathLength="100" stroke-dasharray="0 100"/>
                 </svg>
-                <span>Następny</span>
+                <span>Do odczytu</span>
                 <strong>{{ m.next_check_at|ago }}</strong>
               </div>
             {% endif %}
@@ -48,7 +47,14 @@
           {% if m.last_error %}<p class="banner error">{{ icon('warning') }}{{ explanation(m.last_error) }}</p>{% endif %}
           {% if m.latest %}
             <a class="run-link" href="/modules/{{ m.slug }}#runs">
-              {% if m.latest.status == 'ok' %}
+              {% if m.slug == 'netdata' and m.latest.status == 'ok' %}
+                {% if m.report %}
+                  {% set d = m.report.body|digest %}
+                  {{ badge('Krytyczne · ' ~ d.critical, 'error' if d.critical else '') }}
+                  {{ badge('Ostrzeżenia · ' ~ d.warning, 'wait' if d.warning else '') }}
+                {% elif not m.latest.count %}Brak alertów · Bez wysyłki
+                {% else %}Historia odczytów{% endif %}
+              {% elif m.latest.status == 'ok' %}
                 Historia odczytów · wpisy {{ m.latest.count }}, sygnały {{ m.latest.new_count }}
               {% elif m.latest.status == 'running' %}Odczyt w toku
               {% elif m.latest.status == 'skipped' %}Ostatni odczyt pominięto
@@ -70,6 +76,7 @@
         </section>
       {% endfor %}
     </div>
+    <div class="stack">
     <section class="panel mail">
       <div class="row">
         <span class="mark">{{ icon('mail') }}</span>
@@ -97,6 +104,25 @@
       {% endif %}
       <a class="tonal" href="/settings">Ustawienia wysyłki {{ icon('arrow') }}</a>
     </section>
+    {% if netdata %}
+    <section class="panel last-read">
+      <h2>Netdata · ostatni odczyt</h2>
+      {% if netdata.last_error %}
+        <p class="warning">Nie znamy bieżącego stanu alertów.</p>
+        {% if netdata.last_success_at %}<p class="hint">Ostatnie poprawne dane · {{ netdata.last_success_at|czas }} ({{ netdata.last_success_at|ago }})</p>{% endif %}
+      {% elif netdata.report %}
+        <p class="hint">{{ netdata.report.created_at|czas }}</p>
+        <p>{{ netdata.report.title }}</p>
+        {{ delivery(netdata.report.status) }}
+        <a class="run-link" href="/modules/netdata#signals">Zobacz raport {{ icon('arrow') }}</a>
+      {% elif netdata.latest and netdata.latest.status == 'ok' and not netdata.latest.count %}
+        <p class="hint">{{ netdata.last_success_at|czas }}</p>
+        <p>Brak alertów · Bez wysyłki</p>
+      {% elif netdata.latest %}<a class="run-link" href="/modules/netdata#runs">Historia odczytów {{ icon('arrow') }}</a>
+      {% else %}<p>Po włączeniu modułu raporty będą powstawały tylko przy otwartych alertach.</p>{% endif %}
+    </section>
+    {% endif %}
+    </div>
   </div>
-  {{ history(signals, true) }}
+  {{ history(signals, true, source=source) }}
 {% endblock %}

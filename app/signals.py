@@ -1,8 +1,9 @@
 """Transactional signal history and a single-worker, crash-safe mail outbox."""
 
 import hashlib
+from datetime import UTC, datetime
 
-from app import database, delivery
+from app import database, delivery, digests
 from app.modules import MODULES
 
 
@@ -29,6 +30,51 @@ def _fingerprint(version):
     return hashlib.sha256(version.encode()).hexdigest() if version else None
 
 
+def _insert(db, slug, source_id, item, timestamp, action, version):
+    baseline = action == "BASELINE"
+    pending = not baseline and isinstance(version, str)
+    reason = "mail_unavailable" if version is _UNAVAILABLE else "mail_off"
+    db.execute("""
+        INSERT INTO signals(slug,source_id,title,body,url,published_at,created_at,
+                            action,status,version,due_at,error)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+    """, (slug, source_id, item["title"], item["content"], item["url"],
+          item["published_at"], timestamp, action, "pending" if pending else "skipped",
+          _fingerprint(version) if pending else None, timestamp if pending else None,
+          None if pending or baseline else reason))
+
+
+def record_digest(db, run, items, timestamp, version):
+    """Use the preceding successful run, including an empty one, as the snapshot."""
+    source_id = f"netdata-{run}"
+    if db.execute("SELECT 1 FROM signals WHERE slug='netdata' AND source_id=?",
+                  (source_id,)).fetchone():
+        return 0
+    db.execute("""
+        UPDATE signals SET status='skipped',error='superseded'
+        WHERE slug='netdata' AND status='pending'
+    """)
+    if not items:
+        return 0
+    last = db.execute("""
+        SELECT id,finished_at,count FROM runs
+        WHERE slug='netdata' AND status='ok' AND id < ? ORDER BY id DESC LIMIT 1
+    """, (run,)).fetchone()
+    previous = []
+    if last and last["count"]:
+        row = db.execute("SELECT body FROM signals WHERE slug='netdata' AND source_id=?",
+                         (f"netdata-{last['id']}",)).fetchone()
+        previous = digests.decode(row["body"])["alerts"]
+    item = {
+        "title": f"Netdata · otwarte alerty: {len(items)}",
+        "url": MODULES["netdata"].URL,
+        "published_at": datetime.fromtimestamp(timestamp, UTC).isoformat(),
+        "content": digests.build(items, previous, last["finished_at"] if last else None),
+    }
+    _insert(db, "netdata", source_id, item, timestamp, "DIGEST", version)
+    return 1
+
+
 def record(db, slug, items, timestamp, baseline, version):
     """Called inside the same transaction that marks the source read successful."""
     count = 0
@@ -52,16 +98,7 @@ def record(db, slug, items, timestamp, baseline, version):
                 UPDATE signals SET status='skipped',error='superseded'
                 WHERE slug=? AND source_id=? AND status='pending'
             """, (slug, source_id))
-        pending = not baseline and isinstance(version, str)
-        reason = "mail_unavailable" if version is _UNAVAILABLE else "mail_off"
-        db.execute("""
-            INSERT INTO signals(slug,source_id,title,body,url,published_at,created_at,
-                                action,status,version,due_at,error)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
-        """, (slug, source_id, item["title"], item["content"], item["url"],
-              item["published_at"], timestamp, action, "pending" if pending else "skipped",
-              _fingerprint(version) if pending else None, timestamp if pending else None,
-              None if pending or baseline else reason))
+        _insert(db, slug, source_id, item, timestamp, action, version)
         if not baseline:
             count += 1
     return count

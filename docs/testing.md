@@ -14,6 +14,7 @@ python3.12 -m venv .venv
 | Area | Evidence to collect |
 | --- | --- |
 | Feed | Same-author IDs and links, replies, duplicate rows and stale or malformed responses |
+| Netdata | Fixed URL, disabled engine, malformed data, redaction, repeated and empty snapshots, manual reads, retries, level changes and rollback of a failed write |
 | Scheduler | Normal cadence, crossing midnight and repeated or skipped Warsaw hours, manual check and upstream backoff |
 | Signals | Baseline suppression, deduplication, text edit, pause, recovery after interrupted work and uncertain submission |
 | Delivery | Fake Gmail responses with accepted, rejected, safe retry and unknown outcomes |
@@ -49,12 +50,16 @@ source or Gmail account.
    `http://127.0.0.1:8765/`. Verify the scheduler heartbeat, last success, next
    eligible check and distinct mail states. Capture the full page as
    `docs/images/dashboard.png`.
-2. Switch to a 390 × 844 viewport at the same scale. Open
+2. At desktop width open `/modules/netdata`. Check the 360-minute interval,
+   two accepted reports, the empty midnight read and the open report with
+   three active alerts and one resolution. Save the full page as
+   `docs/images/netdata.png`. Check the Netdata filter on the overview.
+3. Switch to a 390 × 844 viewport at the same scale. Open
    `http://127.0.0.1:8765/modules/tibo` and verify the schedule and recent
    source checks. Expand the first signal, **Zapowiedziana zmiana limitu**.
    Scroll to the bottom so the full signal and its delivery state are visible.
    Capture just the viewport as `docs/images/module.png`.
-3. Check both panels at a narrow viewport and with keyboard navigation.
+4. Check all panels at a narrow viewport and with keyboard navigation.
    Expand a signal, review its source label and collapse it. Confirm focus remains
    visible, labels expose state without color, and long text wraps. Use only a
    fictional capture for the README and check that private browser chrome,

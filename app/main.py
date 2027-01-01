@@ -13,7 +13,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from app import database, delivery
+from app import database, delivery, digests
 from app.access import private_app
 from app.modules import MODULES
 
@@ -67,25 +67,36 @@ def relative(value):
     return f"za {delay}" if delta > 0 else f"{delay} temu"
 
 
-templates.env.filters.update(czas=local_time, ago=relative)
+templates.env.filters.update(czas=local_time, ago=relative, digest=digests.decode,
+                             preview=digests.preview)
+templates.env.globals["alert_changes"] = digests.CHANGES
 
 
 def render(request, page, **extra):
     result = request.query_params.get("result")
     status = database.get_status()
+    source = request.query_params.get("source")
+    if source not in MODULES:
+        source = None
     signals = []
     for m in status["modules"]:
         m["name"] = m["slug"].capitalize()
         m["latest"] = next(iter(database.recent_runs(m["slug"], 1)), None)
         if page == "dashboard":
-            signals.extend(database.recent_signals(m["slug"], 5))
+            recent = database.recent_signals(m["slug"], 5)
+            if m["slug"] == "netdata":
+                extra["netdata"] = m
+                if recent and m["latest"] and recent[0]["source_id"] == f"netdata-{m['latest']['id']}":
+                    m["report"] = recent[0]
+            if not source or m["slug"] == source:
+                signals.extend(recent)
     signals.sort(key=lambda s: s["id"], reverse=True)
     mail = delivery.status()
     mail["sender"] = mail["sender"] or os.environ.get("DOT_RELAY_SENDER", "")
     values = dict(demo=request.state.demo, csrf=request.state.csrf, now=database.now(),
                   notice=NOTICES.get(result, ""), problem=PROBLEMS.get(result, ""),
                   sha=os.environ.get("DOT_RELAY_SHA", ""), status=status, mail=mail,
-                  signals=signals[:5])
+                  signals=signals[:5], source=source)
     values.update(extra)
     return templates.TemplateResponse(request=request, name=f"{page}.html", context=values)
 
@@ -106,10 +117,14 @@ def detail(request: Request, slug: str = Depends(known_module)):
     module = database.get_module(slug)
     module["name"] = slug.capitalize()
     runs = database.recent_runs(slug)
+    signals = database.recent_signals(slug)
+    if slug == "netdata":
+        reports = {s["source_id"]: s for s in signals}
+        for run in runs:
+            run["report"] = reports.get(f"netdata-{run['id']}")
     for newer, older in zip(runs, runs[1:]):
         newer["gap"] = newer["started_at"] - older["started_at"] > 2 * module["interval_minutes"] * 60 + 60
-    return render(request, "module", module=module, runs=runs,
-                  signals=database.recent_signals(slug))
+    return render(request, "module", module=module, runs=runs, signals=signals)
 
 
 @app.get("/settings")
@@ -136,6 +151,9 @@ def result(where, key):
 @app.post("/modules/{slug}/settings")
 def schedule(slug: str = Depends(known_module), form=Depends(form_data)):
     try:
+        if slug == "netdata" and (any(k.startswith("fast_") for k in form)
+                                  or form.getlist("url") != [MODULES[slug].URL]):
+            return result(f"/modules/{slug}", "schedule")
         database.save_settings(slug, enabled=form.get("enabled") == "on",
             interval_minutes=int(form["interval_minutes"]),
             fast_interval_minutes=int(form.get("fast_interval_minutes", "1")),

@@ -6,7 +6,7 @@ contributor workflow and verification.
 
 | What you are changing | Where to read and update |
 | --- | --- |
-| Feed source, attribution, normalization or freshness | [Modules](modules.md) and [testing](testing.md) |
+| Tibo feed, local Netdata alerts, attribution, normalization or freshness | [Modules](modules.md) and [testing](testing.md) |
 | Cadence, time windows, revisions, persistence or delivery | [Architecture](architecture.md) and [testing](testing.md) |
 | OAuth, mail settings, verification and the Dot instruction | [Mail](mail.md) and [the Polish instruction](../prompts/django.md) |
 | Panel layout, controls, messages or demo | [Design](design.md), [testing](testing.md) and affected [README images](../README.md#panel) |

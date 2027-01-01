@@ -29,8 +29,34 @@ def demo_environment(root: Path, port: int) -> dict[str, str]:
     }
 
 
+def _seed_netdata(database):
+    from app import signals
+
+    noon = DEMO_TIME - (5 * 60 + 42) * 60
+    disk = dict(name="disk_usage", chart="demo.disk", status="WARNING",
+                summary="Dysk zajęty w 87%", changed_at=noon - 26880)
+    link = dict(name="database_offline", chart="demo.db", status="WARNING",
+                summary="Brak połączenia z bazą", changed_at=noon - 23000)
+    backup = dict(name="backup_failed", chart="demo.archive", status="CRITICAL",
+                  summary="Kopia zapasowa nie powiodła się", changed_at=noon - 6120)
+    sync = dict(name="sync_delayed", chart="demo.calendar", status="WARNING",
+                summary="Synchronizacja opóźniona o 24 min", changed_at=noon - 540)
+    with database.connection(write=True) as db:
+        db.execute("""UPDATE modules SET enabled=1,enabled_at=?,baseline_at=?,
+                      last_check_at=?,last_success_at=? WHERE slug='netdata'""",
+                   (noon - 43200, noon - 43200, noon, noon))
+        for at, items in [(noon - 43200, []), (noon - 21600, [disk, link]), (noon, [backup, disk, sync])]:
+            run = db.execute("""INSERT INTO runs (slug,started_at,finished_at,status,count,new_count)
+                              VALUES ('netdata',?,?,'ok',?,?)""",
+                             (at, at, len(items), bool(items))).lastrowid
+            signals.record_digest(db, run, items, at, "demo")
+            db.execute("""UPDATE signals SET status='accepted',attempts=1,due_at=NULL,delivery_at=?
+                          WHERE slug='netdata' AND status='pending'""", (at + 1,))
+
+
 def _seed(database):
     database.init()
+    _seed_netdata(database)
     database.save_settings(
         "tibo",
         enabled=True,

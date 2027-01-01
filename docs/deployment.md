@@ -100,6 +100,22 @@ timer can trigger once on resume after missed runs. Scheduling, source reads,
 mail acceptance and notification receipt are separate checks. The local web
 socket lives in a 0700 runtime directory. No TCP listener is installed.
 
+## Activate the Netdata source
+
+On upgrade, verify that Tibo retains its settings and the new Netdata
+source is paused at 360 minutes. Confirm local raised-alert API access
+as the service user. Check the existing tested sender, recipient and
+[updated instructions in Django](mail.md) before enabling the module.
+The prompt in the release does not update the conversation by itself.
+
+With authorization, enable Netdata once. Allow a full timer cycle. Compare
+the read with the Agent and verify the next due time. For an empty read,
+expect no mail. Otherwise match the single report ID in the panel and in
+Django, recording Gmail acceptance separately. Do not trigger an incident
+to force a test. Check both sources and monitor freshness independently.
+To isolate a problem, pause Netdata first and reconcile uncertain submissions
+before any rollback.
+
 ## Recover
 
 Activation failure attempts to restart and verify the previously installed

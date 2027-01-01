@@ -79,7 +79,10 @@ def _poll(slug, module, timeout):
                     WHERE id=?
                 """, (done, run))
                 return
-            new = signals.record(db, slug, items, done, row["baseline_at"] is None, version)
+            if slug == "netdata":
+                new = signals.record_digest(db, run, items, done, version)
+            else:
+                new = signals.record(db, slug, items, done, row["baseline_at"] is None, version)
             db.execute("""
                 UPDATE runs SET finished_at=?,status='ok',count=?,new_count=? WHERE id=?
             """, (done, len(items), new, run))
