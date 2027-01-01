@@ -32,7 +32,20 @@ open gates, including the distinction between Gmail acceptance and Dot receipt.
 
 Update all affected docs from the map in the same change. Run
 `python scripts/check_public.py` to check files, history and local links before
-sharing. Refresh the README captures when a documented view changes. Suggest
-archiving the conversation only when all requested work in it is complete and
-verified and there are no pending decisions, gates or monitoring. Archive only
-on the owner's explicit instruction.
+sharing. Refresh the README captures when a documented view changes.
+
+## Codex thread titles and archiving
+
+On the first request in every new thread, preserve any manually assigned
+title. Otherwise, you must use `set_thread_title` to set a concise Polish
+title in the format `[Dot Relay] Kontekst • Temat`.
+The full title must fit within 65 characters.
+
+Before each final reply, check the entire thread. If all requested work is
+complete and verified and no decisions, gates or monitoring remain
+pending, you must end the reply with this exact suggestion:
+
+> ✅ Wszystkie zadania w tym wątku zostały zakończone i zweryfikowane. Możesz go zarchiwizować.
+
+Otherwise, omit the suggestion. Archive a thread only on the owner's
+explicit instruction.
