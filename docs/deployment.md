@@ -101,22 +101,22 @@ mail acceptance and notification receipt are separate checks. The local web
 socket lives in a 0700 runtime directory. No TCP listener is installed.
 
 When upgrading an existing installation, check the overview, both module
-pages and Settings in English. The [Django instructions](../prompts/django.md)
+pages and Settings in English. The [Dot instructions](../prompts/dot.md)
 in Settings are ready to copy. Updating the separate conversation requires
 an authorized change in Dot. Existing mail and historical records stay intact.
 
 ## Activate the Netdata source
 
-On upgrade, verify that Tibo retains its settings and the new Netdata
-source is paused at 360 minutes. Confirm local raised-alert API access
+On upgrade, verify that both sources retain their settings. A new Netdata
+source starts paused at 360 minutes. Confirm local raised-alert API access
 as the service user. Check the existing tested sender, recipient and
-[updated instructions in Django](mail.md) before enabling the module.
+[updated instructions in Dot](mail.md) before enabling the module.
 The prompt in the release does not update the conversation by itself.
 
 With authorization, enable Netdata once. Allow a full timer cycle. Compare
 the read with the Agent and verify the next due time. For an empty read,
 expect no mail. Otherwise match the single report ID in the panel and in
-Django, recording Gmail acceptance separately. Do not trigger an incident
+Dot, recording Gmail acceptance separately. Do not trigger an incident
 to force a test. Check both sources and monitor freshness independently.
 To isolate a problem, pause Netdata first and reconcile uncertain submissions
 before any rollback.
@@ -130,7 +130,11 @@ check the selected symlink, local health response and unit state before any
 retry. Preserve partial releases and state for diagnosis.
 
 For an approved rollback select a known good, installed, schema-compatible
-release. Stage its independently verified archive as in step 1. Set
+release. Also check the saved recipient format before rollback. Older
+releases accept only personal Dot addresses and cannot read mail settings
+with a workspace subdomain. In that case retain a workspace-compatible
+build or use an approved recovery plan. Never edit the grant file by hand.
+Stage the independently verified archive as in step 1. Set
 `PREVIOUS_SHA` explicitly and run the installer from that staging directory.
 
 ```sh

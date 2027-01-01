@@ -131,6 +131,8 @@ label, legend { display: block; font-size: .96rem; font-weight: 580 }
 label { margin-top: 1.3rem }
 label + .hint { margin-top: .45rem }
 label.inline, .switch { display: flex; align-items: center; gap: .7rem; justify-content: space-between }
+.sender-check { display: flex; align-items: flex-start; gap: .7rem; cursor: pointer }
+.sender-check input { flex: none; width: 1.2rem; height: 1.2rem; margin: .1rem 0; accent-color: var(--primary) }
 input:not([type=checkbox]), textarea {
   display: block; width: 100%; padding: .8rem; border: 1px solid #78918b; border-radius: 14px;
   min-height: 48px; margin-top: .45rem; background: white; font-size: 1rem; font-weight: 400;

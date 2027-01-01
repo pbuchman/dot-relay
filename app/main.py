@@ -32,7 +32,7 @@ NOTICES = {
     "mail": "Mail settings saved.",
     "connected": "Gmail connected. Verify receipt of a test message before enabling delivery.",
     "disconnected": "Gmail disconnected and automatic delivery stopped.",
-    "accepted": "Gmail accepted the test. Check for the notification in the Django conversation.",
+    "accepted": "Gmail accepted the test. Check your Dot chat for the same test ID.",
 }
 PROBLEMS = {
     "schedule": "Could not save changes. Check the source URL, intervals, and time windows.",
@@ -40,9 +40,10 @@ PROBLEMS = {
     "stale": "Settings have changed. Review the current values.",
     "oauth": "Could not verify the account. Check which account you selected and try connecting again.",
     "config": "Check the Gmail connection, Dot address, and test result.",
+    "sender": "Confirm that the sender matches the ChatGPT account that owns your dot.",
     "rejected": "Test rejected. Check the connection and the Dot address.",
     "retry": "Could not connect to Gmail. Try again later.",
-    "unknown": "Test outcome unknown. Check Gmail's Sent folder before retrying.",
+    "unknown": "Test outcome unknown. Check Gmail Sent and your Dot chat before retrying.",
 }
 
 
@@ -130,7 +131,7 @@ def detail(request: Request, slug: str = Depends(known_module)):
 
 @app.get("/settings")
 def settings(request: Request):
-    prompt = (BASE.parent / "prompts/django.md").read_text()
+    prompt = (BASE.parent / "prompts/dot.md").read_text()
     sender = delivery.status()["sender"] or os.environ.get("DOT_RELAY_SENDER", "")
     if sender:
         prompt = f"The approved Dot Relay sender is {sender}.\n\n" + prompt
@@ -212,6 +213,8 @@ def mail_action(action: str, form=Depends(form_data)):
                 return result("/settings", "stale")
             if test_id == current.get("last_test_id"):
                 return result("/settings", "duplicate")
+            if form.getlist("sender_confirmed") != ["on"]:
+                return result("/settings", "sender")
             test = dict(module="tibo", external_id=test_id,
                         published_at=datetime.now(UTC).isoformat(),
                         title="Dot Relay connection test",

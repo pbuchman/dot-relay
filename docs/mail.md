@@ -39,15 +39,25 @@ settings and disconnecting send no mail. The test button sends a real message.
   Stop if a broader scope appears. The server checks one-time state, PKCE,
   the signed ID token, audience, issuer, nonce, verified email and
   [Google account ID](https://developers.google.com/identity/openid-connect/openid-connect).
-- Review the recipient in Settings. Use a single plain address ending in
-  `@dotmail.com`. Save with delivery disabled. In the intended Django
-  conversation, configure the [notification instructions](../prompts/django.md)
-  and the trusted sender using the approved Dot controls. Never grant the
-  relay inbox access.
-- When authorized, send **one** test. Only Gmail acceptance with a message ID
-  records a successful test. Independently confirm the same test ID in the
-  Django conversation before enabling alerts. If the result is uncertain,
-  check Sent and Django before considering another test.
+- [Set up email for your dot](https://help.openai.com/en/articles/20001732-set-up-and-use-your-dots-email).
+  Copy the full address from its profile into Settings. Use one personal
+  `@dotmail.com` address or one workspace subdomain such as
+  `@example-0042.dotmail.com`. Keep delivery disabled and save.
+- Review **Instructions for Dot** in Settings. Copy the
+  [notification rules](../prompts/dot.md) with the approved sender into your
+  private Dot chat. The instructions request replies in chat only.
+  Never give the relay inbox access.
+- Compare the verified Gmail sender with the address on the ChatGPT account
+  that owns your dot. An alias or another account may fail. The relay can
+  verify the Google identity, but only you can confirm the ChatGPT address.
+  If they match, select the confirmation checkbox before each new test.
+  If they differ, stop and review the sender setup.
+- When authorized, select **Send test** once. Gmail acceptance with a message
+  ID records submission. Check **Recent emails** in your dot’s settings for
+  the test, then look for `Dot Relay test received. ID <ID>.` in your private
+  chat. Compare the full ID with **Last test ID**. Only after a match, turn
+  on **Send new signals** and save. If uncertain, reconcile Gmail Sent, Recent
+  emails and the chat before considering another test.
 - Reconnecting or changing the recipient requires another test. Every save,
   successful connection or disconnect changes the delivery version. Old queued
   messages cannot move to another recipient. Each submission rechecks the
@@ -68,8 +78,8 @@ settings and disconnecting send no mail. The test button sends a real message.
 ## Enable Netdata reports
 
 Before enabling the module, verify the existing sender and recipient in Settings
-and apply the [English notification instructions](../prompts/django.md) to the same
-trusted Django conversation. Deploying the file alone does not update Dot.
+and apply the [English notification instructions](../prompts/dot.md) to the same
+trusted Dot conversation. Deploying the file alone does not update Dot.
 Netdata uses the existing Gmail grant. No additional OAuth scope is needed.
 
 With delivery enabled, a successful read with open alerts sends one
@@ -81,12 +91,12 @@ empty read sends no message.
 The JSON contains the read time in `published_at`, an English title and a
 bounded summary in `content`. The relay writes its own labels in English
 and preserves source text subject to redaction. Timestamps shown in the
-summary and in Django use `YYYY-MM-DD HH:MM` with `CET` or `CEST` for
+summary and in Dot use `YYYY-MM-DD HH:MM` with `CET` or `CEST` for
 Europe/Warsaw. Long reports preserve totals and indicate how many
 descriptions were omitted. The private panel keeps the full list. Treat every
 field as untrusted data. The source line omits the local API URL.
 
-Check the first authorized report against the same report ID in Django.
+Check the first authorized report against the same report ID in Dot.
 Gmail acceptance alone cannot establish receipt. If there are no open alerts,
 record the successful empty read and leave receipt unverified.
 
@@ -94,10 +104,10 @@ record the successful empty read and leave receipt unverified.
 
 | Result | Operator action |
 | --- | --- |
-| `accepted` | Gmail returned a message ID. Check Django independently for end-to-end receipt. |
+| `accepted` | Gmail returned a message ID. Check Dot independently for end-to-end receipt. |
 | `retry` | A transient failure preceded submission. The worker may retry within its limit. |
 | `rejected` | Inspect settings, Google grant, quotas and API availability. No automatic replay. |
-| `unknown` | The request may have been accepted. Check Sent and Django before any manual action. |
+| `unknown` | The request may have been accepted. Check Sent and Dot before any manual action. |
 | `reauthorize` | Check the configured account and client. Reconnect the same account and repeat the test. |
 
 For an external Google app in Testing, the Gmail scope generally gives the

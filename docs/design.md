@@ -41,6 +41,13 @@ even on a phone.
   outcomes as such, with enough detail to investigate. Render posts as escaped
   text and keep links to their public source separate from their content.
 
+## Mail settings
+
+Place the sender confirmation next to the test action. It lets the owner
+compare the connected Google sender with the ChatGPT account address.
+Gmail acceptance, appearance in Recent emails and a matching test ID in chat
+are separate observations. Keep the last two checks manual.
+
 ## Extending the panel
 
 Use the shared shell in `app/templates/base.html`. The macros in
