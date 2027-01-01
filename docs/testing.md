@@ -21,6 +21,21 @@ python3.12 -m venv .venv
 | Demo | Production views on loopback, fictional snapshot, unchanged state after a rejected write and no provider calls |
 | Deployment and monitoring | Exact release health, timers, rollback and health export |
 
+## Git history and CI
+
+Run `.venv/bin/python scripts/check_public.py` with the intended files staged
+and full history available. Git author and committer email fields may carry
+real addresses. The check still scans those fields for credentials and private
+infrastructure. It checks names, messages and tracked text for private addresses,
+including in older commits. Use fictional data in fixtures and examples.
+
+Before merging, confirm that GitHub Actions ran `CI` successfully for the
+reviewed PR head against current `main`, including the `verify` job. If the
+base or head changes, recheck the proposed merge. Confirm the push run on
+the actual merge commit separately. The workflow runs on PRs and pushes to
+`main`. Only an enforced GitHub branch rule can make this check mandatory
+for everyone using the merge button.
+
 ## Reproduce the README images
 
 Run `.venv/bin/python -m scripts.demo`. The app serves the actual panel on
