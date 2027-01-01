@@ -100,6 +100,11 @@ timer can trigger once on resume after missed runs. Scheduling, source reads,
 mail acceptance and notification receipt are separate checks. The local web
 socket lives in a 0700 runtime directory. No TCP listener is installed.
 
+When upgrading an existing installation, check the overview, both module
+pages and Settings in English. The [Django instructions](../prompts/django.md)
+in Settings are ready to copy. Updating the separate conversation requires
+an authorized change in Dot. Existing mail and historical records stay intact.
+
 ## Activate the Netdata source
 
 On upgrade, verify that Tibo retains its settings and the new Netdata

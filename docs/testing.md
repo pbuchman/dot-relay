@@ -45,7 +45,7 @@ and freezes the clock at 17:42 in Warsaw on 6 March 2030. The demo only exposes
 read views to a local browser. It starts no background worker and accesses no
 source or Gmail account.
 
-1. Use a fresh Chrome context at default zoom with the Polish locale, a
+1. Use a fresh Chrome context at default zoom with the en-GB locale, a
    1366 × 880 CSS pixel viewport and a device scale factor of 1. Open
    `http://127.0.0.1:8765/`. Verify the scheduler heartbeat, last success, next
    eligible check and distinct mail states. Capture the full page as
@@ -56,7 +56,7 @@ source or Gmail account.
    `docs/images/netdata.png`. Check the Netdata filter on the overview.
 3. Switch to a 390 × 844 viewport at the same scale. Open
    `http://127.0.0.1:8765/modules/tibo` and verify the schedule and recent
-   source checks. Expand the first signal, **Zapowiedziana zmiana limitu**.
+   source checks. Expand the first signal, **Usage limit change announced**.
    Scroll to the bottom so the full signal and its delivery state are visible.
    Capture just the viewport as `docs/images/module.png`.
 4. Check all panels at a narrow viewport and with keyboard navigation.

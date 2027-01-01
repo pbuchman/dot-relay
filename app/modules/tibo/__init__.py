@@ -41,7 +41,7 @@ def source_line(signal):
     url = f"https://x.com/{AUTHOR}/status/{source_id}"
     if not POST_ID.fullmatch(source_id) or signal["url"] != url:
         raise ValueError("unexpected Tibo post")
-    return f"Źródło: @{AUTHOR} (Tibo) na X, za Codex Reset. {url}"
+    return f"Source: @{AUTHOR} (Tibo) on X, via Codex Reset. {url}"
 
 
 def collect(config: dict) -> list[dict]:

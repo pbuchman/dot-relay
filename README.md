@@ -10,6 +10,10 @@ The feed can lag or omit posts. A Gmail acceptance records mail submission.
 Actual notification receipt is verified in Dot. Public posts cannot confirm
 whether a particular account's limits reset.
 
+The panel, email templates and [Django instructions](prompts/django.md)
+use English. Source posts and alert descriptions keep their original wording.
+Schedules and displayed times use Europe/Warsaw.
+
 ## Try the panel locally
 
 Use Python 3.12 and run these commands from the repository root.

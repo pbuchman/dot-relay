@@ -34,17 +34,22 @@ with patch("socket.socket.connect", side_effect=AssertionError("unexpected outbo
         assert overview.status_code == 200
         assert f'data-now="{DEMO_TIME}"' in overview.text
         assert "demo@dotmail.invalid" in overview.text
-        assert "Zapowiedziana zmiana limitu" in overview.text
-        assert "Gmail przyjął" in overview.text
+        assert "Usage limit change announced" in overview.text
+        assert "Gmail accepted" in overview.text
 
         module = client.get("/modules/tibo")
         assert module.status_code == 200
-        assert "Nowy widok historii użycia w Codex" in module.text
+        assert "New usage history view in Codex" in module.text
         netdata = client.get("/modules/netdata")
         assert netdata.status_code == 200
-        assert "Kopia zapasowa nie powiodła się" in netdata.text
-        assert "Częstsze odczyty" not in netdata.text
-        assert client.get("/settings").status_code == 200
+        assert "Backup failed" in netdata.text
+        assert "More frequent checks" not in netdata.text
+        settings = client.get("/settings")
+        assert settings.status_code == 200
+        assert "demo@example.invalid" in settings.text
+        assert "English" in settings.text
+        for page in (overview, module, netdata, settings):
+            assert '<html lang="en">' in page.text
 
         csrf = "t" * 43
         headers = {"origin": origin, "cookie": f"__Host-relay-csrf={csrf}"}

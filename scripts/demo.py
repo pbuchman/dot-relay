@@ -34,13 +34,13 @@ def _seed_netdata(database):
 
     noon = DEMO_TIME - (5 * 60 + 42) * 60
     disk = dict(name="disk_usage", chart="demo.disk", status="WARNING",
-                summary="Dysk zajęty w 87%", changed_at=noon - 26880)
+                summary="Disk usage at 87%", changed_at=noon - 26880)
     link = dict(name="database_offline", chart="demo.db", status="WARNING",
-                summary="Brak połączenia z bazą", changed_at=noon - 23000)
+                summary="Database connection lost", changed_at=noon - 23000)
     backup = dict(name="backup_failed", chart="demo.archive", status="CRITICAL",
-                  summary="Kopia zapasowa nie powiodła się", changed_at=noon - 6120)
+                  summary="Backup failed", changed_at=noon - 6120)
     sync = dict(name="sync_delayed", chart="demo.calendar", status="WARNING",
-                summary="Synchronizacja opóźniona o 24 min", changed_at=noon - 540)
+                summary="Sync delayed by 24 minutes", changed_at=noon - 540)
     with database.connection(write=True) as db:
         db.execute("""UPDATE modules SET enabled=1,enabled_at=?,baseline_at=?,
                       last_check_at=?,last_success_at=? WHERE slug='netdata'""",
@@ -85,13 +85,13 @@ def _seed(database):
         )
         records = (
             (
-                "101", "Nowy widok historii użycia w Codex",
-                "Przykładowa zapowiedź stopniowego udostępniania widoku historii użycia.",
+                "101", "New usage history view in Codex",
+                "The new usage history view will roll out gradually over the next few days.",
                 DEMO_TIME - 540, "NEW", "accepted", 1, None, DEMO_TIME - 539,
             ),
             (
-                "102", "Zapowiedziana zmiana limitu",
-                "Przykładowa zapowiedź zmiany w przyszłym tygodniu. Stan konta pozostaje nieznany.",
+                "102", "Usage limit change announced",
+                "Usage limits will change next week. Your account status is unverified.",
                 DEMO_TIME - 60, "NEW", "pending", 0, DEMO_TIME + 60, None,
             ),
         )

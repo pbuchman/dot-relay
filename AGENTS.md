@@ -12,6 +12,8 @@ revision handling and atomic outbox writes. Reconcile uncertain external
 effects before a retry. For panel changes, use the [shared design](docs/design.md)
 and verify the affected views in the running offline demo.
 
+Write all application copy, notification instructions, documentation, tests
+and examples in English. Preserve source text in its original language.
 Use fictional data for development, tests, demo screenshots and examples.
 Keep live source captures, private installation details, databases, logs,
 runtime addresses and credentials outside the repository and its history.
@@ -41,15 +43,15 @@ sharing. Refresh the README captures when a documented view changes.
 ## Codex thread titles and archiving
 
 On the first request in every new thread, preserve any manually assigned
-title. Otherwise, you must use `set_thread_title` to set a concise Polish
-title in the format `[Dot Relay] Kontekst • Temat`.
+title. Otherwise, you must use `set_thread_title` to set a concise English
+title in the format `[Dot Relay] Context • Topic`.
 The full title must fit within 65 characters.
 
 Before each final reply, check the entire thread. If all requested work is
 complete and verified and no decisions, gates or monitoring remain
 pending, you must end the reply with this exact suggestion:
 
-> ✅ Wszystkie zadania w tym wątku zostały zakończone i zweryfikowane. Możesz go zarchiwizować.
+> ✅ All tasks in this thread are complete and verified. You can archive it.
 
 Otherwise, omit the suggestion. Archive a thread only on the owner's
 explicit instruction.

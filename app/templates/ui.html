@@ -40,39 +40,39 @@
 
 {% macro explanation(code) -%}
   {{ {
-    'source_error': 'Nie udało się odczytać źródła.',
-    'timeout': 'Źródło nie odpowiedziało na czas.',
-    'retry_after': 'Źródło poprosiło o późniejszą próbę.',
-    'stale': 'Źródło nie potwierdziło aktualności danych.',
-    'interrupted': 'Operacja została przerwana.',
-    'settings_changed': 'W trakcie odczytu zmieniły się ustawienia.',
-    'mail_changed': 'Ustawienia wysyłki się zmieniły.',
-    'mail_unavailable': 'W chwili wykrycia sygnału nie udało się odczytać ustawień wysyłki.',
-    'mail_off': 'Wysyłka była nieaktywna.',
-    'superseded': 'Wykryto nowszą wersję wpisu.',
-    'paused': 'Wstrzymano moduł.',
-    'retry': 'Nie udało się rozpocząć wysyłki.',
-    'rejected': 'Wysyłka się nie powiodła.',
-    'unknown': 'Brak potwierdzenia z Gmaila.',
-    'reauthorize': 'Połącz konto Gmail ponownie.',
-    'invalid_config': 'Sprawdź konfigurację Gmaila na serwerze.'
+    'source_error': 'Could not read the source.',
+    'timeout': 'The source did not respond in time.',
+    'retry_after': 'The source requested a later retry.',
+    'stale': 'The source did not confirm the data is current.',
+    'interrupted': 'The operation was interrupted.',
+    'settings_changed': 'Settings changed during the check.',
+    'mail_changed': 'Mail settings changed.',
+    'mail_unavailable': 'Mail settings were unavailable when the signal was detected.',
+    'mail_off': 'Delivery was disabled.',
+    'superseded': 'A newer version of the post was detected.',
+    'paused': 'The module was paused.',
+    'retry': 'Could not start sending the message.',
+    'rejected': 'Sending failed.',
+    'unknown': 'Gmail acceptance is unconfirmed.',
+    'reauthorize': 'Reconnect the Gmail account.',
+    'invalid_config': 'Check the Gmail configuration on the server.'
   }.get(code, code) }}
 {%- endmacro %}
 
 {% macro module_state(m) -%}
-  {% if not m.enabled %}{{ badge('Wstrzymano') }}
-  {% elif m.last_error %}{{ badge('Błąd odczytu', 'error') }}
-  {% elif not m.baseline_at %}{{ badge('Pierwszy odczyt', 'wait') }}
-  {% else %}{{ badge('Włączony', 'good') }}{% endif %}
+  {% if not m.enabled %}{{ badge('Paused') }}
+  {% elif m.last_error %}{{ badge('Check failed', 'error') }}
+  {% elif not m.baseline_at %}{{ badge('First check pending', 'wait') }}
+  {% else %}{{ badge('Enabled', 'good') }}{% endif %}
 {%- endmacro %}
 
 {% macro delivery(state) -%}
   {% set labels = {
-    'pending': ('W kolejce', 'wait'), 'inflight': ('Wysyłanie', 'wait'),
-    'accepted': ('Przyjęte przez Gmail', 'good'), 'rejected': ('Odrzucone', 'error'),
-    'unknown': ('Nieznany wynik', 'wait'), 'skipped': ('Pominięte', '')
+    'pending': ('Queued', 'wait'), 'inflight': ('Sending', 'wait'),
+    'accepted': ('Accepted by Gmail', 'good'), 'rejected': ('Rejected', 'error'),
+    'unknown': ('Unknown outcome', 'wait'), 'skipped': ('Skipped', '')
   } %}
-  {% set pair = labels.get(state, ('Brak wysyłki', '')) %}
+  {% set pair = labels.get(state, ('No mail sent', '')) %}
   {{ badge(pair[0], pair[1]) }}
 {%- endmacro %}
 
@@ -80,35 +80,34 @@
   <form method="post" action="/modules/{{ m.slug }}/check">
     {{ token(csrf) }}
     <button class="filled" {% if not m.enabled or m.manual_at %}disabled{% endif %}>
-      {{ icon('refresh') }}{{ 'Zlecono odczyt' if m.manual_at else 'Sprawdź teraz' }}
+      {{ icon('refresh') }}{{ 'Check scheduled' if m.manual_at else 'Check now' }}
     </button>
   </form>
 {%- endmacro %}
 
-{% macro digest_detail(s) %}
-  {% set data = s.body|digest %}
+{% macro digest_detail(data) %}
   <div class="columns digest">
     <div>
-      <h3>Otwarte przy odczycie · {{ data.alerts|length }}</h3>
-      {% if data.previous_at %}<p class="hint">Porównanie z {{ data.previous_at|czas }}</p>{% endif %}
+      <h3>Open at check time · {{ data.alerts|length }}</h3>
+      {% if data.previous_at %}<p class="hint">Compared with {{ data.previous_at|local_time }}</p>{% endif %}
       {% for a in data.alerts %}
         <details class="alarm">
           <summary>
-            {{ badge('Krytyczny', 'error') if a.status == 'CRITICAL' else badge('Ostrzeżenie', 'wait') }}
+            {{ badge('Critical', 'error') if a.status == 'CRITICAL' else badge('Warning', 'wait') }}
             <span>{{ a.summary or a.name }}<small>{{ a.chart }} · {{ alert_changes[a.change] }}</small></span>
             {{ icon('expand') }}
           </summary>
-          <p class="hint">{{ a.name }}{% if a.changed_at %} · Ostatnia zmiana stanu {{ a.changed_at|czas }}{% endif %}</p>
+          <p class="hint">{{ a.name }}{% if a.changed_at %} · Last status change {{ a.changed_at|local_time }}{% endif %}</p>
         </details>
       {% endfor %}
       {% if data.resolved %}
-        <h3>Rozwiązane · {{ data.resolved|length }}</h3>
+        <h3>Resolved · {{ data.resolved|length }}</h3>
         {% for a in data.resolved %}<p>{{ a.summary or a.name }} · {{ a.chart }}</p>{% endfor %}
       {% endif %}
     </div>
     <div class="panel mail">
-      <h3>Treść raportu do Dota</h3>
-      <p class="post" dir="auto">{{ s.body|preview }}</p>
+      <h3>Email preview</h3>
+      <p class="post" dir="auto">{{ data|preview }}</p>
     </div>
   </div>
 {% endmacro %}
@@ -116,10 +115,10 @@
 {% macro history(signals, include_source=false, reports=false, source=none) %}
   <section class="history" aria-labelledby="signals">
     <div class="row">
-      <h2 id="signals">{{ 'Historia raportów' if reports else 'Ostatnie sygnały' }}</h2>
+      <h2 id="signals">{{ 'Report history' if reports else 'Latest signals' }}</h2>
       {% if include_source %}
-        <div class="filters" role="group" aria-label="Filtr źródła">
-          {% for slug, label in [(none, 'Wszystkie'), ('tibo', 'Tibo'), ('netdata', 'Netdata')] %}
+        <div class="filters" role="group" aria-label="Source filter">
+          {% for slug, label in [(none, 'All'), ('tibo', 'Tibo'), ('netdata', 'Netdata')] %}
             <a class="text-btn" href="/{% if slug %}?source={{ slug }}{% endif %}#signals"
                {% if source == slug %}aria-current="true"{% endif %}>{{ label }}</a>
           {% endfor %}
@@ -127,41 +126,42 @@
       {% endif %}
     </div>
     {% if signals %}
-      <p class="hint">Przyjęcie przez Gmail nie potwierdza odbioru w Docie.</p>
+      <p class="hint">Verify receipt in Dot after Gmail accepts a message.</p>
       <div class="rows">
         {% for s in signals %}
+          {% set digest = s.body|digest if s.action == 'DIGEST' else none %}
           <details class="signal" {% if reports and loop.first %}open{% endif %}>
             <summary>
               <span class="content">
                 <span class="hint">
                   {% if include_source %}{{ s.slug|capitalize }} · {% endif %}
-                  {{ {'UPDATE': 'Aktualizacja', 'DIGEST': 'Raport'}.get(s.action, 'Nowy wpis') }} · {{ s.created_at|czas }}
+                  {{ {'UPDATE': 'Update', 'DIGEST': 'Report'}.get(s.action, 'New post') }} · {{ s.created_at|local_time }}
                 </span>
-                <strong dir="auto">{{ s.title or s.body|truncate(140) }}</strong>
+                <strong dir="auto">{{ digest_title(digest.alerts|length) if digest else s.title or s.body|truncate(140) }}</strong>
               </span>
               {{ delivery(s.status) }}
               {{ icon('expand') }}
             </summary>
             <div class="detail">
-              {% if s.action == 'DIGEST' %}{{ digest_detail(s) }}
+              {% if digest %}{{ digest_detail(digest) }}
               {% else %}<p class="post" dir="auto">{{ s.body }}</p>{% endif %}
               <dl class="facts">
                 {% if s.action == 'DIGEST' %}
-                  <div><dt>ID raportu</dt><dd>{{ s.source_id }}</dd></div>
+                  <div><dt>Report ID</dt><dd>{{ s.source_id }}</dd></div>
                 {% else %}
-                  <div><dt>Publikacja</dt><dd>{{ s.published_at|czas }}</dd></div>
-                  <div><dt>Wykrycie</dt><dd>{{ s.created_at|czas }}</dd></div>
+                  <div><dt>Published</dt><dd>{{ s.published_at|local_time }}</dd></div>
+                  <div><dt>Detected</dt><dd>{{ s.created_at|local_time }}</dd></div>
                 {% endif %}
-                {% if s.delivery_at %}<div><dt>Ostatnia próba</dt><dd>{{ s.delivery_at|czas }}</dd></div>{% endif %}
-                <div><dt>Próby wysyłki</dt><dd>{{ s.attempts }}</dd></div>
+                {% if s.delivery_at %}<div><dt>Last attempt</dt><dd>{{ s.delivery_at|local_time }}</dd></div>{% endif %}
+                <div><dt>Delivery attempts</dt><dd>{{ s.attempts }}</dd></div>
               </dl>
               {% if s.status == 'unknown' %}
-                <p class="warning">Sprawdź folder Wysłane w Gmailu i rozmowę w Docie.</p>
+                <p class="warning">Check the Sent folder in Gmail and the conversation in Dot.</p>
               {% endif %}
               {% if s.error %}<p class="hint">{{ explanation(s.error) }}</p>{% endif %}
               {% if s.action != 'DIGEST' and s.url and s.url.startswith('https://') %}
                 <a class="text-btn" href="{{ s.url }}" rel="noreferrer" target="_blank">
-                  Otwórz wpis {{ icon('external') }}
+                  Open post {{ icon('external') }}
                 </a>
               {% endif %}
             </div>
@@ -169,9 +169,9 @@
         {% endfor %}
       </div>
     {% else %}
-      <div class="empty">{{ icon('signal') }}<div><strong>Nie ma jeszcze sygnałów</strong>
-        {% if reports or source == 'netdata' %}<p>Raport pojawi się po odczycie z otwartymi alertami.</p>
-        {% elif not include_source or source == 'tibo' %}<p>Po pierwszym odczycie pojawią się tu nowe i zmienione wpisy.</p>{% endif %}</div>
+      <div class="empty">{{ icon('signal') }}<div><strong>No signals yet</strong>
+        {% if reports or source == 'netdata' %}<p>A report will appear after a check finds open alerts.</p>
+        {% elif not include_source or source == 'tibo' %}<p>New and updated posts will appear here after the first check.</p>{% endif %}</div>
       </div>
     {% endif %}
   </section>

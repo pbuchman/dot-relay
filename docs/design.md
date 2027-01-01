@@ -28,7 +28,7 @@ even on a phone.
 - Colors use a cool fog canvas, deep spruce ink, green for actions, mint for
   monitoring, lilac for delivery, and brick for errors. Pair every status color
   with text. Keep the primary action filled and secondary actions tonal.
-- Use the device's native sans for Polish glyphs and tabular digits for times.
+- Use the device's native sans serif font and tabular digits for times.
   Reserve display type for the page title and the countdown.
 - The mark shows a dot traversing two arcs. Repeat that shape once in the
   scheduler dial. Use Material 3 Expressive tonal groups, shape changes on
@@ -45,7 +45,7 @@ even on a phone.
 
 Use the shared shell in `app/templates/base.html`. The macros in
 `app/templates/ui.html` provide the signal list, state labels, switch,
-form token and SVG icons. Keep strings in Polish and explanatory error
+form token and SVG icons. Keep strings in English and explanatory error
 messages close to the state. Place a new source in the existing overview
 loop and use the same per-module schedule and history. Use the shared
 `relay.css` palette and typography. No remote fonts, inline handlers or
@@ -53,7 +53,7 @@ third-party scripts are needed.
 
 Templates render the server's state at request time. The dial counts down
 to the earliest eligible check using a server timestamp and elapsed browser
-time. Use **Odśwież** to request a new snapshot. The demo fixes its clock,
+time. Use **Refresh** to request a new snapshot. The demo fixes its clock,
 uses fictional data and disables submit buttons. The server independently
 rejects demo writes.
 
