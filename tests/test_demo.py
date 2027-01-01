@@ -40,11 +40,15 @@ with patch("socket.socket.connect", side_effect=AssertionError("unexpected outbo
         module = client.get("/modules/tibo")
         assert module.status_code == 200
         assert "Nowy widok historii użycia w Codex" in module.text
+        netdata = client.get("/modules/netdata")
+        assert netdata.status_code == 200
+        assert "Kopia zapasowa nie powiodła się" in netdata.text
+        assert "Częstsze odczyty" not in netdata.text
         assert client.get("/settings").status_code == 200
 
         csrf = "t" * 43
         headers = {"origin": origin, "cookie": f"__Host-relay-csrf={csrf}"}
-        for path in ("/modules/tibo/toggle", "/modules/tibo/check", "/settings/test",
+        for path in ("/modules/netdata/check", "/modules/netdata/settings", "/modules/tibo/toggle", "/modules/tibo/check", "/settings/test",
                      "/settings/connect", "/settings/disconnect", "/settings/mail"):
             result = client.post(path, headers=headers, data={"csrf": csrf})
             assert result.status_code == 403

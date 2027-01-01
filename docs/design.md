@@ -16,7 +16,12 @@ Latest signals
 Use a left-aligned overview with two unequal columns. Stack the two columns at
 compact widths. In details, keep the module form alongside its run history on
 large screens. Keep the signal list full width so that expanded posts remain
-readable. The first sketch used separate metric tiles. Grouping by source
+readable. The Netdata form has one interval and a read-only source. Keep its latest
+read separate from older reports, including when a read fails or returns
+zero alerts. Filter the shared signal list by source. Expand a digest to
+compare instances and view the bounded mail text alongside the full list.
+
+The first sketch used separate metric tiles. Grouping by source
 instead means the timer, last good read and recovery action always stay together,
 even on a phone.
 

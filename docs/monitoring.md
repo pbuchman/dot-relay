@@ -68,6 +68,15 @@ rule evaluation. Downstream notification delivery has its own latency.
 | `auth_lost` | Local channel state requires reauthorization. A deliberately disconnected channel is healthy. Remote revocation is visible only once the application detects it. |
 | `synthetic` | Temporary test marker. See below. |
 
+## When the Netdata source is enabled
+
+The existing module failure and freshness flags include this source.
+A valid empty read refreshes it. Three consecutive failures raise the
+failure flag. With a 360-minute interval, the freshness threshold is
+strictly over 18 hours. No new exporter fields or Agent rules are required.
+Keep independent monitoring for a host or Agent outage. The local digest
+cannot report alerts it cannot read.
+
 ## Isolated alarm test
 
 This can trigger a real Netdata notification through existing routes.

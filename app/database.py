@@ -85,8 +85,10 @@ def init():
         db.execute("INSERT OR IGNORE INTO scheduler(id) VALUES(1)")
         for slug, module in MODULES.items():
             db.execute(
-                "INSERT OR IGNORE INTO modules(slug, url, enabled, enabled_at) VALUES(?, ?, ?, ?)",
-                (slug, module.URL, slug == "tibo", now() if slug == "tibo" else None),
+                "INSERT OR IGNORE INTO modules(slug, url, enabled, enabled_at, interval_minutes) "
+                "VALUES(?, ?, ?, ?, ?)",
+                (slug, module.URL, slug == "tibo", now() if slug == "tibo" else None,
+                 360 if slug == "netdata" else 5),
             )
     (config.STATE_DIR / "relay.sqlite3").chmod(0o600)
 
@@ -146,7 +148,7 @@ def get_status():
     with connection() as db:
         return {
             "last_tick_at": db.execute("SELECT last_tick_at FROM scheduler").fetchone()[0],
-            "modules": [_module(row) for row in db.execute(_MODULES_SQL + " ORDER BY m.slug")
+            "modules": [_module(row) for row in db.execute(_MODULES_SQL + " ORDER BY m.slug='tibo' DESC,m.slug")
                         if row["slug"] in MODULES],
             "deliveries": dict(db.execute(
                 "SELECT status, count(*) FROM signals WHERE action != 'BASELINE' GROUP BY status"
@@ -175,6 +177,9 @@ def save_settings(slug, *, enabled, interval_minutes, fast_start="", fast_end=""
             or type(fast_interval_minutes) is not int
             or not 1 <= fast_interval_minutes <= interval_minutes <= 1440):
         raise ValueError("invalid interval")
+    if slug == "netdata" and (fast_interval_minutes != 1 or any(
+            (fast_start, fast_end, fast_start2, fast_end2))):
+        raise ValueError("Netdata only supports one interval")
     for start, end in [(fast_start, fast_end), (fast_start2, fast_end2)]:
         if start == end == "":
             continue

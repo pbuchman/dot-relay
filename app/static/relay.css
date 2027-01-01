@@ -90,15 +90,16 @@ footer { padding-block: 1.2rem 1.6rem; border-top: 1px solid var(--line) }
 .wait { background: #ffebba; color: #6a4100 }
 .error { background: #ffdfdc; color: var(--brick) }
 .warning { color: var(--brick); font-weight: 560 }
-.monitor h2 { font-size: clamp(1.9rem, 3vw, 2.45rem); margin-block: .7rem .25rem }
+.monitor h2 { font-size: clamp(1.65rem, 3vw, 2.15rem) }
+.monitor .row { justify-content: flex-start; margin-bottom: .35rem }
 .dial {
   display: grid; position: relative; justify-items: center; align-content: center;
-  width: 130px; aspect-ratio: 1; flex-shrink: 0; line-height: 1.18; color: var(--primary)
+  width: 108px; aspect-ratio: 1; flex-shrink: 0; line-height: 1.18; color: var(--primary)
 }
 .dial svg { position: absolute; inset: 0; width: 100%; transform: rotate(-90deg); fill: none; stroke: #b2dece; stroke-width: 7 }
 .progress { stroke: var(--primary); stroke-linecap: round }
 .dial span { font-size: .82rem; margin-bottom: .18rem }
-.dial strong { text-align: center; max-width: 75%; letter-spacing: -.04em; font-size: 1.35rem }
+.dial strong { text-align: center; max-width: 88%; letter-spacing: -.04em; font-size: 1.2rem }
 .dial.due strong { font-size: .93rem }
 .facts { display: flex; gap: 1rem 1.4rem; flex-wrap: wrap; margin-block: 1.4rem 1rem }
 .facts > div { flex: auto }
@@ -118,7 +119,7 @@ summary {
 summary::-webkit-details-marker { display: none }
 details[open] > summary .icon { transform: rotate(180deg) }
 details + details { border-top: 1px solid var(--line) }
-.signal summary { padding: 1.15rem var(--pad) }
+.signal > summary { padding: 1.15rem var(--pad) }
 .signal strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: .18rem }
 details[open] strong { display: block }
 .signal .detail { padding: 0 var(--pad) 1rem }
@@ -203,11 +204,44 @@ textarea { resize: vertical; margin-top: 1rem; min-height: 9rem; line-height: 1.
   button, .tonal { border: 1px solid ButtonText }
 }
 [data-demo] button { transition: none }
-.monitor h2 + .hint { margin-top: .3rem }
 .mail h2 + p { margin-top: 0 }
-.overview .mail { align-self: stretch; grid-template-rows: auto auto auto auto }
-.overview .mail .tonal { align-self: end }
+.overview .panel { padding-block: 1.35rem }
+.overview .source .facts { margin-block: .65rem }
+.overview .source .actions { margin-top: .65rem }
+.overview .run-link { flex-wrap: wrap }
+.last-read { display: grid; justify-items: start; gap: .85rem }
+.last-read h2 + p { margin-top: 0 }
+.filters { display: flex; flex-wrap: wrap; border-radius: 30px; background: #e2ede9; padding: 4px }
+.filters a { min-height: 36px; padding: .5rem .85rem }
+.filters [aria-current] { color: white; background: var(--primary) }
+.digest { margin-top: .6rem }
+.digest h3 + .hint { margin-top: .5rem }
+.alarm { margin-top: .75rem; border-top: 1px solid var(--line) }
+.alarm summary { grid-template-columns: 134px minmax(0, 1fr) auto; padding-block: .8rem 0 }
+.alarm .badge { justify-self: start }
+.alarm small { display: block; color: var(--quiet) }
+.alarm + h3 { margin-top: 1.5rem }
+.digest .mail { padding: 1.25rem; border-radius: 20px; font-size: .94rem }
+.digest .post { min-width: 0 }
+@media (min-width: 901px) {
+  .overview { align-items: stretch }
+  .overview > .stack { grid-row: span 2; grid-template-rows: subgrid; align-items: stretch }
+  .overview .source { display: flex; flex-direction: column; justify-content: space-between }
+  .overview .source .actions { margin-top: auto; padding-top: .65rem }
+}
 @media (max-width: 640px) {
+  .dial { width: 94px }
+  .filters a { font-size: .85rem; padding-inline: .62rem }
+  .alarm summary { grid-template-columns: minmax(0, 1fr) auto; padding-top: 1rem }
+  .alarm summary > span { grid-column: 1 }
+  .alarm .badge { grid-row: 1 }
+  .alarm summary > .icon { grid-column: 2; grid-row: 1 / 3 }
   .overview .source .facts { display: grid; gap: .38rem }
   .overview .source .facts div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between }
+}
+
+@media (max-width: 640px), (min-width: 901px) and (max-width: 1150px) {
+  #runs .net-run summary { grid-template-columns: minmax(0, 1fr) auto; padding-block: .7rem }
+  #runs .net-run summary > span { grid-column: 1; justify-self: start }
+  #runs .net-run summary .icon { grid-column: 2; grid-row: 1 / 3 }
 }

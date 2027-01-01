@@ -248,3 +248,69 @@ def test_stale_mail_forms_cannot_submit_or_disconnect_current_grant(relay):
     assert not delivery.status()["connected"]
     assert not delivery.status()["tested"]
     assert provider_calls.count("https://gmail.googleapis.com/gmail/v1/users/me/messages/send") == 1
+
+
+def test_netdata_fixed_source_and_single_interval(relay):
+    from app.modules import netdata
+
+    client, calls, _ = relay
+    path = "/modules/netdata"
+    form = client.get(path).text
+    assert "Częstsze odczyty" not in form and 'name="fast_' not in form
+    assert 'value="360"' in form
+    assert re.search(r'<input type="url"[^>]+readonly', form)
+    assert "Częstsze odczyty" in client.get("/modules/tibo").text
+    data = {"url": netdata.URL, "interval_minutes": "420", "enabled": "on"}
+    for invalid in [{"fast_start": "10:00"}, {"fast_interval_minutes": "1"},
+                    {"url": "https://example.invalid"}, {"interval_minutes": "0"},
+                    {"interval_minutes": "1441"}]:
+        assert assert_result(post(client, path + "/settings", **(data | invalid)), path) == "schedule"
+    assert not database.get_module("netdata")["enabled"]
+    assert assert_result(post(client, path + "/settings", **data), path) == "saved"
+    row = database.get_module("netdata")
+    assert row["enabled"] and row["interval_minutes"] == 420
+    assert calls == []
+
+
+def test_netdata_report_history_and_dashboard_filters(relay, monkeypatch):
+    from app import scheduler
+    from app.modules import netdata
+
+    client, calls, _ = relay
+    clock = [1_900_000_000]
+    monkeypatch.setattr(database, "request_time", lambda: clock[0])
+    database.toggle("netdata", True)
+    alert = dict(name="db_lag", chart="demo.db", summary="<script>demo</script>",
+                 status="CRITICAL", changed_at=clock[0] - 60)
+    with database.connection(write=True) as db:
+        db.execute("""INSERT INTO signals(slug,source_id,title,body,url,published_at,
+                      created_at,action,status) VALUES('tibo','1','Fikcyjny wpis','Demo',
+                      'https://example.invalid','2030-01-01T01:00:00Z',?,'NEW','accepted')""",
+                   (clock[0] - 1,))
+    monkeypatch.setattr(netdata, "collect", lambda _: [alert])
+    scheduler._poll("netdata", netdata, 10)
+    dashboard = client.get("/").text
+    assert "Krytyczne · 1" in dashboard and "Fikcyjny wpis" in dashboard
+    assert "Fikcyjny wpis" not in client.get("/?source=netdata").text
+    assert "db_lag" not in client.get("/?source=tibo").text
+    report = client.get("/modules/netdata").text
+    assert "db_lag" in report and "Treść raportu do Dota" in report
+    assert "&lt;script&gt;demo&lt;/script&gt;" in report and "<script>demo" not in report
+    assert "Ostatnia zmiana stanu" in report
+
+    def fail(_):
+        raise ValueError("private source error")
+
+    clock[0] += 360 * 60
+    monkeypatch.setattr(netdata, "collect", fail)
+    scheduler._poll("netdata", netdata, 10)
+    failed = client.get("/").text
+    assert "Ostatnie poprawne dane" in failed and "private source error" not in failed
+    assert "Zobacz raport" not in failed
+    clock[0] += 360 * 60
+    monkeypatch.setattr(netdata, "collect", lambda _: [])
+    scheduler._poll("netdata", netdata, 10)
+    empty = client.get("/").text
+    assert "Brak alertów · Bez wysyłki" in empty and "Zobacz raport" not in empty
+    assert "db_lag" in client.get("/modules/netdata").text
+    assert calls == []

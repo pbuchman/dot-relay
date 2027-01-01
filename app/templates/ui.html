@@ -85,19 +85,57 @@
   </form>
 {%- endmacro %}
 
-{% macro history(signals, include_source=false) %}
+{% macro digest_detail(s) %}
+  {% set data = s.body|digest %}
+  <div class="columns digest">
+    <div>
+      <h3>Otwarte przy odczycie · {{ data.alerts|length }}</h3>
+      {% if data.previous_at %}<p class="hint">Porównanie z {{ data.previous_at|czas }}</p>{% endif %}
+      {% for a in data.alerts %}
+        <details class="alarm">
+          <summary>
+            {{ badge('Krytyczny', 'error') if a.status == 'CRITICAL' else badge('Ostrzeżenie', 'wait') }}
+            <span>{{ a.summary or a.name }}<small>{{ a.chart }} · {{ alert_changes[a.change] }}</small></span>
+            {{ icon('expand') }}
+          </summary>
+          <p class="hint">{{ a.name }}{% if a.changed_at %} · Ostatnia zmiana stanu {{ a.changed_at|czas }}{% endif %}</p>
+        </details>
+      {% endfor %}
+      {% if data.resolved %}
+        <h3>Rozwiązane · {{ data.resolved|length }}</h3>
+        {% for a in data.resolved %}<p>{{ a.summary or a.name }} · {{ a.chart }}</p>{% endfor %}
+      {% endif %}
+    </div>
+    <div class="panel mail">
+      <h3>Treść raportu do Dota</h3>
+      <p class="post" dir="auto">{{ s.body|preview }}</p>
+    </div>
+  </div>
+{% endmacro %}
+
+{% macro history(signals, include_source=false, reports=false, source=none) %}
   <section class="history" aria-labelledby="signals">
-    <h2 id="signals">Ostatnie sygnały</h2>
+    <div class="row">
+      <h2 id="signals">{{ 'Historia raportów' if reports else 'Ostatnie sygnały' }}</h2>
+      {% if include_source %}
+        <div class="filters" role="group" aria-label="Filtr źródła">
+          {% for slug, label in [(none, 'Wszystkie'), ('tibo', 'Tibo'), ('netdata', 'Netdata')] %}
+            <a class="text-btn" href="/{% if slug %}?source={{ slug }}{% endif %}#signals"
+               {% if source == slug %}aria-current="true"{% endif %}>{{ label }}</a>
+          {% endfor %}
+        </div>
+      {% endif %}
+    </div>
     {% if signals %}
       <p class="hint">Przyjęcie przez Gmail nie potwierdza odbioru w Docie.</p>
       <div class="rows">
         {% for s in signals %}
-          <details class="signal">
+          <details class="signal" {% if reports and loop.first %}open{% endif %}>
             <summary>
               <span class="content">
                 <span class="hint">
                   {% if include_source %}{{ s.slug|capitalize }} · {% endif %}
-                  {{ 'Aktualizacja' if s.action == 'UPDATE' else 'Nowy wpis' }} · {{ s.created_at|czas }}
+                  {{ {'UPDATE': 'Aktualizacja', 'DIGEST': 'Raport'}.get(s.action, 'Nowy wpis') }} · {{ s.created_at|czas }}
                 </span>
                 <strong dir="auto">{{ s.title or s.body|truncate(140) }}</strong>
               </span>
@@ -105,10 +143,15 @@
               {{ icon('expand') }}
             </summary>
             <div class="detail">
-              <p class="post" dir="auto">{{ s.body }}</p>
+              {% if s.action == 'DIGEST' %}{{ digest_detail(s) }}
+              {% else %}<p class="post" dir="auto">{{ s.body }}</p>{% endif %}
               <dl class="facts">
-                <div><dt>Publikacja</dt><dd>{{ s.published_at|czas }}</dd></div>
-                <div><dt>Wykrycie</dt><dd>{{ s.created_at|czas }}</dd></div>
+                {% if s.action == 'DIGEST' %}
+                  <div><dt>ID raportu</dt><dd>{{ s.source_id }}</dd></div>
+                {% else %}
+                  <div><dt>Publikacja</dt><dd>{{ s.published_at|czas }}</dd></div>
+                  <div><dt>Wykrycie</dt><dd>{{ s.created_at|czas }}</dd></div>
+                {% endif %}
                 {% if s.delivery_at %}<div><dt>Ostatnia próba</dt><dd>{{ s.delivery_at|czas }}</dd></div>{% endif %}
                 <div><dt>Próby wysyłki</dt><dd>{{ s.attempts }}</dd></div>
               </dl>
@@ -116,7 +159,7 @@
                 <p class="warning">Sprawdź folder Wysłane w Gmailu i rozmowę w Docie.</p>
               {% endif %}
               {% if s.error %}<p class="hint">{{ explanation(s.error) }}</p>{% endif %}
-              {% if s.url and s.url.startswith('https://') %}
+              {% if s.action != 'DIGEST' and s.url and s.url.startswith('https://') %}
                 <a class="text-btn" href="{{ s.url }}" rel="noreferrer" target="_blank">
                   Otwórz wpis {{ icon('external') }}
                 </a>
@@ -127,7 +170,8 @@
       </div>
     {% else %}
       <div class="empty">{{ icon('signal') }}<div><strong>Nie ma jeszcze sygnałów</strong>
-        <p>Po pierwszym odczycie pojawią się tu nowe i zmienione wpisy.</p></div>
+        {% if reports or source == 'netdata' %}<p>Raport pojawi się po odczycie z otwartymi alertami.</p>
+        {% elif not include_source or source == 'tibo' %}<p>Po pierwszym odczycie pojawią się tu nowe i zmienione wpisy.</p>{% endif %}</div>
       </div>
     {% endif %}
   </section>

@@ -55,7 +55,7 @@ if (copy) {
 }
 
 const schedule = document.getElementById("schedule");
-if (schedule) {
+if (schedule?.querySelector(".windows")) {
   const inputs = schedule.elements;
   const windows = schedule.querySelector(".windows");
   function validateSchedule() {
