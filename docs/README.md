@@ -8,7 +8,7 @@ contributor workflow and verification.
 | --- | --- |
 | Tibo feed, local Netdata alerts, attribution, normalization or freshness | [Modules](modules.md) and [testing](testing.md) |
 | Cadence, time windows, revisions, persistence or delivery | [Architecture](architecture.md) and [testing](testing.md) |
-| OAuth, mail settings, verification and the Dot instruction | [Mail](mail.md) and [Django notification instructions](../prompts/django.md) |
+| OAuth, mail settings, verification and the Dot instruction | [Mail](mail.md) and [Dot notification instructions](../prompts/dot.md) |
 | Panel layout, controls, messages or demo | [Design](design.md), [testing](testing.md) and affected [README images](../README.md#panel) |
 | Release, rollback, private runtime or health reporting | [Deployment](deployment.md), [monitoring](monitoring.md) and [testing](testing.md#installation-evidence) |
 

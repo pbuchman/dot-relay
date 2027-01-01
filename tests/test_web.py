@@ -239,11 +239,21 @@ def test_stale_mail_forms_cannot_submit_or_disconnect_current_grant(relay):
     assert provider_calls == []
 
     form = client.get("/settings")
+    assert 'name="sender_confirmed" required' in form.text
+    assert f"The approved Dot Relay sender is {SENDER}." in form.text
+    assert "Dot Relay test received. ID" in form.text
     test_id = re.search(r'name="test_id" value="(test-[a-f0-9]{32})"', form.text).group(1)
-    for _ in range(2):
-        assert_result(post(client, "/settings/test", version="current-version",
-                           test_id=test_id), "/settings")
+    fields = {"version": "current-version", "test_id": test_id}
+    for rejected in ({}, {"sender_confirmed": "off"}):
+        response = post(client, "/settings/test", **fields, **rejected)
+        assert assert_result(response, "/settings") == "sender"
+    assert provider_calls == []
+    assert not delivery.status()["tested"]
+    for expected in ("accepted", "duplicate"):
+        response = post(client, "/settings/test", **fields, sender_confirmed="on")
+        assert assert_result(response, "/settings") == expected
     assert delivery.status()["tested"]
+    assert not delivery.status()["enabled"]
     assert provider_calls.count("https://gmail.googleapis.com/gmail/v1/users/me/messages/send") == 1
     settings = client.get("/settings")
     assert test_id in settings.text

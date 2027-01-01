@@ -34,8 +34,11 @@ Before merging, confirm that GitHub Actions ran `CI` successfully for the
 reviewed PR head against current `main`, including the `verify` job. If the
 base or head changes, recheck the proposed merge. Confirm the push run on
 the actual merge commit separately. The workflow runs on PRs and pushes to
-`main`. Only an enforced GitHub branch rule can make this check mandatory
-for everyone using the merge button.
+`main`. Protect `main` for administrators too. Require a pull request,
+an up-to-date branch, the GitHub Actions `verify` check, resolved conversations
+and linear history. Block force pushes and deletion. The single-maintainer
+workflow uses zero required GitHub approvals. Independent review of
+consequential changes still applies.
 
 ## Reproduce the README images
 
@@ -49,7 +52,11 @@ source or Gmail account.
    1366 × 880 CSS pixel viewport and a device scale factor of 1. Open
    `http://127.0.0.1:8765/`. Verify the scheduler heartbeat, last success, next
    eligible check and distinct mail states. Capture the full page as
-   `docs/images/dashboard.png`.
+   `docs/images/dashboard.png`. For the README introduction, capture the
+   Monitoring heading and first row of cards with the same viewport.
+   Use the region at (99, 173) with size 1168 × 518 CSS pixels and save as
+   `docs/images/monitoring.png`. Keep the last cycle, both cards and the
+   next check visible. Check the image pixels and metadata before sharing.
 2. At desktop width open `/modules/netdata`. Check the 360-minute interval,
    two accepted reports, the empty midnight read and the open report with
    three active alerts and one resolution. Save the full page as
@@ -59,7 +66,12 @@ source or Gmail account.
    source checks. Expand the first signal, **Usage limit change announced**.
    Scroll to the bottom so the full signal and its delivery state are visible.
    Capture just the viewport as `docs/images/module.png`.
-4. Check all panels at a narrow viewport and with keyboard navigation.
+4. Open Settings and check the manual sender confirmation, address help,
+   instructions and test status at desktop and mobile widths. In offline
+   tests reject an absent or invalid confirmation without submitting mail.
+   Exercise personal and single-subdomain workspace addresses and reject
+   other domains, nested labels and header injection.
+5. Check all panels at a narrow viewport and with keyboard navigation.
    Expand a signal, review its source label and collapse it. Confirm focus remains
    visible, labels expose state without color, and long text wraps. Use only a
    fictional capture for the README and check that private browser chrome,

@@ -45,16 +45,16 @@
         <form method="post" action="/settings/mail">
           {{ mail_fields() }}
           <label>Dot address
-            <input type="email" name="recipient" required autocomplete="off" maxlength="76"
+            <input type="email" name="recipient" required autocomplete="off" maxlength="140"
                    value="{{ mail.recipient }}" {% if mail.enabled %}readonly{% endif %} aria-describedby="recipient-help">
           </label>
-          <p class="hint" id="recipient-help">{{ 'To change the address, disable delivery and save the settings.' if mail.enabled else 'Use an @dotmail.com address.' }}</p>
+          <p class="hint" id="recipient-help">{{ 'To change the address, disable delivery and save the settings.' if mail.enabled else 'Copy the full dotmail.com address from your dot’s profile, including any workspace subdomain.' }}</p>
           {{ switch('enabled', 'Send new signals', mail.enabled,
                     not (mail.connected and mail.recipient and mail.tested)) }}
           {% if not mail.tested %}
             <p class="hint">Run a test to enable delivery.</p>
           {% else %}
-            <p class="hint">Before enabling delivery, verify that Django replied in Dot with the same test ID.</p>
+            <p class="hint">Before enabling delivery, check that your dot replied in chat with the same test ID.</p>
           {% endif %}
           <button class="filled">{{ icon('check') }}Save settings</button>
         </form>
@@ -79,11 +79,15 @@
               {% endif %}
             </dl>
             {% if mail.last_test_status == 'unknown' %}
-              <p class="warning">Check the Sent folder in Gmail and the Django conversation before retrying.</p>
+              <p class="warning">Check Gmail Sent and your dot’s Recent emails before retrying.</p>
             {% endif %}
           {% endif %}
           {% if mail.connected and mail.recipient %}
-            <p class="hint">The test will be sent to {{ mail.recipient }}. Verify receipt in Dot.</p>
+            <p class="hint">The test goes to {{ mail.recipient }}. Check Recent emails in Dot and the reply in chat.</p>
+            <label class="sender-check">
+              <input type="checkbox" name="sender_confirmed" required autocomplete="off">
+              I checked that {{ mail.sender }} is the email address of the ChatGPT account that owns my dot.
+            </label>
           {% else %}
             <p class="hint">Connect Gmail and save the Dot address first.</p>
           {% endif %}
@@ -95,7 +99,7 @@
     </div>
     <section class="panel source">
       <h2>Instructions for Dot</h2>
-      <p>Paste these instructions into the Django conversation and specify the trusted sender address.</p>
+      <p>Review the sender and paste these instructions into your private Dot chat before sending a test.</p>
       <textarea id="prompt" aria-label="Instructions for Dot" rows="14" readonly spellcheck="false">{{ prompt }}</textarea>
       <div class="actions">
         <button type="button" class="filled" id="copy" hidden>{{ icon('copy') }}Copy instructions</button>
